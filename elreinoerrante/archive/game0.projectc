@@ -236,4 +236,5 @@ max_time_step = 0.033333
 
 [game]
 nofog = 0
+gold = 0
 
