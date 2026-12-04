@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Heroquesst — Descenso al Abismo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-BCuyP5L7.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-3x7KhQIp.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="labels"></div>
+<div id="floaters"></div>
+
+<!-- MENU -->
+<div id="menu">
+  <div class="title">HEROQUESST<small>Descenso al Abismo</small></div>
+  <div class="menuSpacer"></div>
+  <div id="menuProgressWrap"><div id="menuProgress"></div><span>Despertando a los héroes…</span></div>
+  <div id="heroCards"></div>
+  <div id="mpPanel">
+    <div class="mpRow" id="diffRow"><span class="mpLbl">Dificultad</span><div id="diffBtns" class="opts"></div></div>
+    <div class="mpRow"><span class="mpLbl">Partida</span><div id="modeBtns" class="opts"></div><input id="mpName" maxlength="14" placeholder="Tu nombre" /></div>
+    <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
+    <div id="mpStatus"></div>
+  </div>
+  <button id="continueBtn" class="btn">Continuar partida</button>
+  <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve</div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="topLeft"><div id="depthLabel"></div><div id="charLevel"></div><div id="buffs"></div><div id="party"></div></div>
+  <div id="target"><div id="targetName"></div><div class="bar"><div id="targetFill"></div></div></div>
+  <div id="bossbar"><div id="bossName"></div><div class="bar"><div id="bossFill"></div></div></div>
+  <canvas id="minimap" width="180" height="180"></canvas>
+  <div id="bottom">
+    <div class="orb" id="hpOrb"><div class="orbFill" id="hpFill"></div><div class="orbGlass"></div><div class="orbText" id="hpText"></div></div>
+    <div id="center">
+      <div id="xpBar"><div id="xpFill"></div></div>
+      <div id="barRow">
+        <div class="pot" id="potHp"><span class="potIcon">🧪</span><span class="potKey">Q</span><span class="potN" id="potHpN">0</span></div>
+        <div id="skillbar"></div>
+        <div class="pot mana" id="potMana"><span class="potIcon">🧪</span><span class="potKey">R</span><span class="potN" id="potManaN">0</span></div>
+        <div class="pot inv" id="invBtn"><span class="potIcon">🎒</span><span class="potKey">I</span></div>
+      </div>
+      <div id="goldRow">⛁ <span id="gold">0</span></div>
+    </div>
+    <div class="orb mana" id="manaOrb"><div class="orbFill" id="manaFill"></div><div class="orbGlass"></div><div class="orbText" id="manaText"></div></div>
+  </div>
+</div>
+<div id="messages"></div>
+<div id="levelTitle"></div>
+
+<!-- INVENTORY -->
+<div id="inventory">
+  <div class="panel">
+    <div class="panelTitle">Equipo</div>
+    <div id="doll"></div>
+    <div id="stats"></div>
+  </div>
+  <div class="panel">
+    <div class="panelTitle">Inventario</div>
+    <div id="bag"></div>
+    <div class="dim small">Clic: equipar · Clic derecho: soltar · Mayús+clic: vender</div>
+  </div>
+</div>
+
+<div id="bigmap"><canvas id="bigmapCanvas" width="700" height="700"></canvas></div>
+<div id="tooltip"></div>
+<div id="loading"><div id="loadingText"></div><div class="lbar"><div id="loadingBar"></div></div></div>
+<div id="fade"></div>
+<div id="death"><div class="big">HAS MUERTO</div><button class="btn" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
+<div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
+
+</body>
+</html>
