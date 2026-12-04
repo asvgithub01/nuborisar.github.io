@@ -238,4 +238,5 @@ max_time_step = 0.033333
 nofog = 0
 gold = 0
 level = 0
+fight = 0
 
