@@ -2,12 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>Heroquesst — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-DAMl3SoF.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C5MjxmRK.css">
+  <script type="module" crossorigin src="./assets/index-CtOJsPUy.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Ee7y3KDh.css">
 </head>
 <body>
 <div id="app"></div>
@@ -24,10 +26,12 @@
     <div class="mpRow" id="diffRow"><span class="mpLbl">Dificultad</span><div id="diffBtns" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl">Partida</span><div id="modeBtns" class="opts"></div><input id="mpName" maxlength="14" placeholder="Tu nombre" /></div>
     <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
+    <div class="mpRow" id="styleRow"><span class="mpLbl">Mazmorra</span><div id="styleBtns" class="opts"></div></div>
+    <div class="mpRow"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
     <div id="mpStatus"></div>
   </div>
-  <button id="continueBtn" class="btn">Continuar partida</button>
-  <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve</div>
+  <button id="continueBtn" class="btn nav">Continuar partida</button>
+  <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve · K habilidades<br>Mando: stick mover · ✕ atacar/usar · ▢ △ ◯ habilidades · L1/R1 pociones · OPTIONS inventario · panel táctil habilidades</div>
 </div>
 
 <!-- HUD -->
@@ -45,6 +49,8 @@
         <div id="skillbar"></div>
         <div class="pot mana" id="potMana"><span class="potIcon">🧪</span><span class="potKey">R</span><span class="potN" id="potManaN">0</span></div>
         <div class="pot inv" id="invBtn"><span class="potIcon">🎒</span><span class="potKey">I</span></div>
+        <div class="pot inv" id="skillBtn"><span class="potIcon">✦</span><span class="potKey">K</span></div>
+        <div class="pot inv" id="mapBtn"><span class="potIcon">🗺</span><span class="potKey">TAB</span></div>
       </div>
       <div id="goldRow">⛁ <span id="gold">0</span><span id="keys"></span></div>
     </div>
@@ -63,17 +69,42 @@
   </div>
   <div class="panel">
     <div class="panelTitle">Inventario</div>
+    <div id="bagMode" class="opts"></div>
     <div id="bag"></div>
-    <div class="dim small">Clic: equipar · Clic derecho: soltar · Mayús+clic: vender</div>
+    <div class="dim small mouseOnly">Clic: equipar · Clic derecho: soltar · Mayús+clic: vender</div>
   </div>
 </div>
 
+<!-- SKILLS -->
+<div id="skillsPanel" class="panel">
+  <div class="panelTitle">Habilidades</div>
+  <div id="skillList"></div>
+  <div class="dim small">Elige en qué botón (2, 3 o 4) va cada habilidad. Aprendes más al subir de nivel.</div>
+</div>
+
+<!-- MERCHANT -->
+<div id="shop">
+  <div class="panel">
+    <div class="panelTitle">Mercader</div>
+    <div id="shopStock"></div>
+    <div class="dim small">Pulsa un objeto para comprarlo</div>
+  </div>
+  <div class="panel">
+    <div class="panelTitle">Tu inventario · <span class="goldTxt">⛁ <span id="shopGold">0</span></span></div>
+    <div id="shopBag"></div>
+    <div class="dim small">Pulsa un objeto tuyo para venderlo</div>
+    <button id="shopClose" class="opt nav">Cerrar</button>
+  </div>
+</div>
+
+<div id="touch"></div>
 <div id="bigmap"><canvas id="bigmapCanvas" width="700" height="700"></canvas></div>
 <div id="tooltip"></div>
+<div id="hurt"></div>
 <div id="fps"></div>
 <div id="loading"><div id="loadingText"></div><div class="lbar"><div id="loadingBar"></div></div></div>
 <div id="fade"></div>
-<div id="death"><div class="big">HAS MUERTO</div><button class="btn" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
+<div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
 <div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
 
 </body>
