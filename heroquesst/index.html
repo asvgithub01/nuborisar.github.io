@@ -8,8 +8,8 @@
 <title>Heroquesst — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-FQXEVbb6.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-D25UPvPR.css">
+  <script type="module" crossorigin src="./assets/index-CoFFHH9c.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cajj6vA6.css">
 </head>
 <body>
 <div id="app"></div>
@@ -28,10 +28,11 @@
     <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
     <div class="mpRow" id="styleRow"><span class="mpLbl">Mazmorra</span><div id="styleBtns" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
+    <div class="mpRow" id="fsRow"><span class="mpLbl">Pantalla</span><div class="opts"><button id="fsBtn" class="opt nav">Pantalla completa</button></div></div>
     <div id="mpStatus"></div>
   </div>
   <div id="savedChars"></div>
-  <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve · K habilidades<br>Mando: stick mover · ✕ atacar/usar · ▢ △ ◯ habilidades · L1/R1 pociones · OPTIONS inventario · panel táctil habilidades</div>
+  <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve · K habilidades · ESC menú · F pantalla completa<br>Mando: stick mover · ✕ atacar/usar · ▢ △ ◯ habilidades · L1/R1 pociones · OPTIONS menú · panel táctil inventario · L3 habilidades</div>
 </div>
 
 <!-- HUD -->
@@ -51,6 +52,7 @@
         <div class="pot inv" id="invBtn"><span class="potIcon">🎒</span><span class="potKey">I</span></div>
         <div class="pot inv" id="skillBtn"><span class="potIcon">✦</span><span class="potKey">K</span></div>
         <div class="pot inv" id="mapBtn"><span class="potIcon">🗺</span><span class="potKey">TAB</span></div>
+        <div class="pot inv" id="menuBtn"><span class="potIcon">☰</span><span class="potKey">ESC</span></div>
       </div>
       <div id="goldRow">⛁ <span id="gold">0</span><span id="keys"></span></div>
     </div>
@@ -106,6 +108,17 @@
 <div id="fps"></div>
 <div id="loading"><div id="loadingText"></div><div class="lbar"><div id="loadingBar"></div></div><div id="loadingPct"></div></div>
 <div id="fade"></div>
+<div id="pause">
+  <div class="big">PAUSA</div>
+  <div id="pauseNote" class="dim"></div>
+  <button class="btn nav" id="pResume">Continuar</button>
+  <button class="btn nav" id="pSave">Guardar partida</button>
+  <button class="btn nav" id="pInv">Inventario</button>
+  <button class="btn nav" id="pSkills">Habilidades</button>
+  <button class="btn nav" id="pFull">Pantalla completa</button>
+  <button class="btn nav" id="pSound">Sonido</button>
+  <button class="btn nav" id="pExit">Guardar y salir al menú</button>
+</div>
 <div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
 <div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
 
