@@ -7,9 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <title>Heroquesst — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-Bu03cG33.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Ee7y3KDh.css">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-FQXEVbb6.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D25UPvPR.css">
 </head>
 <body>
 <div id="app"></div>
@@ -30,7 +30,7 @@
     <div class="mpRow"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
     <div id="mpStatus"></div>
   </div>
-  <button id="continueBtn" class="btn nav">Continuar partida</button>
+  <div id="savedChars"></div>
   <div class="hint">Clic: mover / atacar · Clic dcho: habilidad · 1-4 habilidades · Q/R pociones · I inventario · TAB mapa · Rueda: zoom · WASD también mueve · K habilidades<br>Mando: stick mover · ✕ atacar/usar · ▢ △ ◯ habilidades · L1/R1 pociones · OPTIONS inventario · panel táctil habilidades</div>
 </div>
 
@@ -72,14 +72,16 @@
     <div id="bagMode" class="opts"></div>
     <div id="bag"></div>
     <div class="dim small mouseOnly">Clic: equipar · Clic derecho: soltar · Mayús+clic: vender</div>
+    <div class="opts" id="saveRow"><button id="saveBtn" class="opt nav">💾 Guardar partida</button><button id="exitBtn" class="opt nav">Guardar y salir al menú</button></div>
   </div>
 </div>
 
 <!-- SKILLS -->
 <div id="skillsPanel" class="panel">
   <div class="panelTitle">Habilidades</div>
+  <div id="skillSlots"></div>
+  <div class="dim small">Arrastra una habilidad a un botón, o púlsala y después pulsa el botón. Aprendes más al subir de nivel.</div>
   <div id="skillList"></div>
-  <div class="dim small">Elige en qué botón (2, 3 o 4) va cada habilidad. Aprendes más al subir de nivel.</div>
 </div>
 
 <!-- MERCHANT -->
@@ -102,10 +104,10 @@
 <div id="tooltip"></div>
 <div id="hurt"></div>
 <div id="fps"></div>
-<div id="loading"><div id="loadingText"></div><div class="lbar"><div id="loadingBar"></div></div></div>
+<div id="loading"><div id="loadingText"></div><div class="lbar"><div id="loadingBar"></div></div><div id="loadingPct"></div></div>
 <div id="fade"></div>
 <div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
 <div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
-
+
 </body>
 </html>
