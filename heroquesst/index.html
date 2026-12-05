@@ -8,8 +8,8 @@
 <title>Heroquesst — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-BnRg6qoZ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Cajj6vA6.css">
+  <script type="module" crossorigin src="./assets/index-BKiPBy4-.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CZ1qIWBc.css">
 </head>
 <body>
 <div id="app"></div>
@@ -28,6 +28,7 @@
     <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
     <div class="mpRow" id="styleRow"><span class="mpLbl">Mazmorra</span><div id="styleBtns" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
+    <div class="mpRow"><span class="mpLbl">Música</span><div class="opts"><button id="musicBtn" class="opt nav">Música</button></div></div>
     <div class="mpRow" id="fsRow"><span class="mpLbl">Pantalla</span><div class="opts"><button id="fsBtn" class="opt nav">Pantalla completa</button></div></div>
     <div id="mpStatus"></div>
   </div>
@@ -116,8 +117,16 @@
   <button class="btn nav" id="pInv">Inventario</button>
   <button class="btn nav" id="pSkills">Habilidades</button>
   <button class="btn nav" id="pFull">Pantalla completa</button>
+  <button class="btn nav" id="pMusic">Música</button>
   <button class="btn nav" id="pSound">Sonido</button>
   <button class="btn nav" id="pExit">Guardar y salir al menú</button>
+</div>
+<div id="musicPanel">
+  <div class="big">MÚSICA</div>
+  <div id="musicList" class="opts"></div>
+  <div class="mLbl">Volumen de la música</div>
+  <div id="musicVol" class="opts"></div>
+  <button class="btn nav" id="musicBack">Volver</button>
 </div>
 <div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
 <div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
