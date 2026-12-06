@@ -8,8 +8,8 @@
 <title>Heroquesst — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-C99TMqGG.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CZ1qIWBc.css">
+  <script type="module" crossorigin src="./assets/index-DwCfkjir.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-anK39ZGL.css">
 </head>
 <body>
 <div id="app"></div>
@@ -51,6 +51,7 @@
         <div id="skillbar"></div>
         <div class="pot mana" id="potMana"><span class="potIcon">🧪</span><span class="potKey">R</span><span class="potN" id="potManaN">0</span></div>
         <div class="pot inv" id="invBtn"><span class="potIcon">🎒</span><span class="potKey">I</span></div>
+        <div class="pot inv" id="perkBtn"><span class="potIcon">⬆</span><span class="potKey">U</span><span class="potN" id="perkN">0</span></div>
         <div class="pot inv" id="skillBtn"><span class="potIcon">✦</span><span class="potKey">K</span></div>
         <div class="pot inv" id="mapBtn"><span class="potIcon">🗺</span><span class="potKey">TAB</span></div>
         <div class="pot inv" id="menuBtn"><span class="potIcon">☰</span><span class="potKey">ESC</span></div>
@@ -73,6 +74,7 @@
   <div class="panel">
     <div class="panelTitle">Inventario</div>
     <div id="bagMode" class="opts"></div>
+    <div id="bagFilter" class="opts"></div>
     <div id="bag"></div>
     <div class="dim small mouseOnly">Clic: equipar · Clic derecho: soltar · Mayús+clic: vender</div>
     <div class="opts" id="saveRow"><button id="saveBtn" class="opt nav">💾 Guardar partida</button><button id="exitBtn" class="opt nav">Guardar y salir al menú</button></div>
@@ -127,6 +129,13 @@
   <div class="mLbl">Volumen de la música</div>
   <div id="musicVol" class="opts"></div>
   <button class="btn nav" id="musicBack">Volver</button>
+</div>
+<div id="perkPanel">
+  <div class="big">SUBES DE NIVEL</div>
+  <div id="perkNote" class="dim"></div>
+  <div id="perkList"></div>
+  <div id="perkHave" class="dim"></div>
+  <button class="btn nav" id="perkLater">Más tarde</button>
 </div>
 <div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
 <div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
