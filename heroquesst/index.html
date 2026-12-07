@@ -5,20 +5,63 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<title>Heroquesst — Descenso al Abismo</title>
+<title>Catacumba — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-B5reM-hE.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CujqYZpR.css">
+  <script type="module" crossorigin src="./assets/index-B4NRKuaC.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BTwSvrQw.css">
 </head>
 <body>
 <div id="app"></div>
 <div id="labels"></div>
 <div id="floaters"></div>
 
+<!-- SPLASH -->
+<div id="splash">
+  <div class="embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="logo">
+    <svg class="logoMark" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <radialGradient id="lgGlow" cx="50%" cy="62%" r="50%"><stop offset="0" stop-color="#ff8a2a" stop-opacity=".75"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/></radialGradient>
+        <linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#d8a04a"/><stop offset="1" stop-color="#7a4a1a"/></linearGradient>
+      </defs>
+      <circle cx="60" cy="70" r="52" fill="url(#lgGlow)"/>
+      <path d="M18 112V56a42 42 0 0 1 84 0v56" fill="#0c0806" stroke="url(#lgGold)" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M18 78h-8M18 96h-8M102 78h8M102 96h8M32 26l-6-6M88 26l6-6M60 14V6" stroke="url(#lgGold)" stroke-width="4" stroke-linecap="round"/>
+      <path d="M60 44c-15 0-25 10-25 23 0 8 4 13 9 16v8c0 3 2 5 5 5h22c3 0 5-2 5-5v-8c5-3 9-8 9-16 0-13-10-23-25-23z" fill="url(#lgGold)"/>
+      <ellipse cx="50" cy="68" rx="6.5" ry="7.5" fill="#0c0806"/><ellipse cx="70" cy="68" rx="6.5" ry="7.5" fill="#0c0806"/>
+      <path d="M60 75l-4 8h8z" fill="#0c0806"/>
+      <path d="M52 88v8M60 88v8M68 88v8" stroke="#0c0806" stroke-width="2.5"/>
+      <circle cx="50" cy="68" r="2" fill="#ff6a1a"/><circle cx="70" cy="68" r="2" fill="#ff6a1a"/>
+    </svg>
+    <div class="logoWord">CATACUMBA</div>
+    <div class="logoSub"><i></i><span>Descenso al Abismo</span><i></i></div>
+  </div>
+  <div id="splashBar"><div id="splashFill"></div></div>
+  <button id="splashGo" class="btn nav">Pulsa para entrar</button>
+  <div id="splashNote">Cargando la mazmorra…</div>
+</div>
+
 <!-- MENU -->
 <div id="menu">
-  <div class="title">HEROQUESST<small>Descenso al Abismo</small></div>
+  <div class="logo">
+    <svg class="logoMark" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <radialGradient id="lgGlow" cx="50%" cy="62%" r="50%"><stop offset="0" stop-color="#ff8a2a" stop-opacity=".75"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/></radialGradient>
+        <linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#d8a04a"/><stop offset="1" stop-color="#7a4a1a"/></linearGradient>
+      </defs>
+      <circle cx="60" cy="70" r="52" fill="url(#lgGlow)"/>
+      <path d="M18 112V56a42 42 0 0 1 84 0v56" fill="#0c0806" stroke="url(#lgGold)" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M18 78h-8M18 96h-8M102 78h8M102 96h8M32 26l-6-6M88 26l6-6M60 14V6" stroke="url(#lgGold)" stroke-width="4" stroke-linecap="round"/>
+      <path d="M60 44c-15 0-25 10-25 23 0 8 4 13 9 16v8c0 3 2 5 5 5h22c3 0 5-2 5-5v-8c5-3 9-8 9-16 0-13-10-23-25-23z" fill="url(#lgGold)"/>
+      <ellipse cx="50" cy="68" rx="6.5" ry="7.5" fill="#0c0806"/><ellipse cx="70" cy="68" rx="6.5" ry="7.5" fill="#0c0806"/>
+      <path d="M60 75l-4 8h8z" fill="#0c0806"/>
+      <path d="M52 88v8M60 88v8M68 88v8" stroke="#0c0806" stroke-width="2.5"/>
+      <circle cx="50" cy="68" r="2" fill="#ff6a1a"/><circle cx="70" cy="68" r="2" fill="#ff6a1a"/>
+    </svg>
+    <div class="logoWord">CATACUMBA</div>
+    <div class="logoSub"><i></i><span>Descenso al Abismo</span><i></i></div>
+  </div>
   <div class="menuSpacer"></div>
   <div id="menuProgressWrap"><div id="menuProgress"></div><span>Despertando a los héroes…</span></div>
   <div id="heroCards"></div>
@@ -26,10 +69,11 @@
     <div class="mpRow" id="diffRow"><span class="mpLbl">Dificultad</span><div id="diffBtns" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl">Partida</span><div id="modeBtns" class="opts"></div><input id="mpName" maxlength="14" placeholder="Tu nombre" /></div>
     <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
-    <div class="mpRow" id="styleRow"><span class="mpLbl">Mazmorra</span><div id="styleBtns" class="opts"></div></div>
-    <div class="mpRow"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
-    <div class="mpRow"><span class="mpLbl">Música</span><div class="opts"><button id="musicBtn" class="opt nav">Música</button></div></div>
-    <div class="mpRow" id="fsRow"><span class="mpLbl">Pantalla</span><div class="opts"><button id="fsBtn" class="opt nav">Pantalla completa</button></div></div>
+    <div class="mpRow"><span class="mpLbl"></span><div class="opts"><button id="moreBtn" class="opt nav">⚙ Opciones</button></div></div>
+    <div class="mpRow more" id="styleRow"><span class="mpLbl">Mazmorra</span><div id="styleBtns" class="opts"></div></div>
+    <div class="mpRow more"><span class="mpLbl">Gráficos</span><div id="gfxBtns" class="opts"></div></div>
+    <div class="mpRow more"><span class="mpLbl">Música</span><div class="opts"><button id="musicBtn" class="opt nav">Música</button></div></div>
+    <div class="mpRow more" id="fsRow"><span class="mpLbl">Pantalla</span><div class="opts"><button id="fsBtn" class="opt nav">Pantalla completa</button></div></div>
     <div id="mpStatus"></div>
   </div>
   <div id="savedChars"></div>
