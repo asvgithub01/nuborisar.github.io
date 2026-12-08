@@ -1,0 +1,233 @@
+import * as THREE from 'three';
+import { loadAll, glowTex } from './assets.js';
+import { makePost } from './post.js';
+import { AudioSys } from './audio.js';
+import { buildWorld } from './world.js';
+import { makePlayer } from './player.js';
+import { makeEnemies } from './enemies.js';
+import { makeInventory, ITEMS } from './items.js';
+import { setupCutscenes } from './cutscenes.js';
+import { getNote, VARIANTS, photoCanvas } from './story.js';
+import { clamp, wait } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const G = window.G = { state: 'load', flags: {}, traps: [], decoys: [], updaters: new Set(), notesRead: [], taken: new Set(), vlogs: 0, variant: 'linaje', selfie: false, selfieNV: false, time: 0, objective: '' };
+const inp = { keys: {}, mx: 0, my: 0 };
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000); scene.fog = new THREE.FogExp2(0x020303, 0.045); scene.add(new THREE.AmbientLight(0x8090a8, 0.035));
+const camera = G.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.06, 300); scene.add(camera);
+G.renderer = renderer; G.audio = new AudioSys(); G.post = makePost(renderer, scene, camera);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); G.post.resize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ---------- UI helpers ----------
+G.toast = (t) => { const d = document.createElement('div'); d.textContent = t; $('toast').appendChild(d); setTimeout(() => d.remove(), 4600); };
+G.setObjective = (t) => { if (G.objective === t) return; G.objective = t; $('obj').innerHTML = `<small>OBJETIVO</small>${t}`; $('obj').style.opacity = 1; };
+G.lock = () => { if (G.state === 'play' && !G.inv.isOpen) $('c').requestPointerLock?.()?.catch?.(() => { }); };
+G.flash = () => { G.player.pt.intensity = 30; };
+let heardT = 0; G.onHeard = () => { heardT = 2.2; };
+G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
+G.noise = (pos, r, byPlayer) => { if (byPlayer) G.player.noise = Math.max(G.player.noise, r); if (G.state === 'play') G.enemies.hear(pos, r, byPlayer); };
+
+// ---------- notas ----------
+let reading = null;
+G.read = (id) => { const n = getNote(id, G.variant); if (!n) return; reading = id; G.state = 'read'; document.exitPointerLock?.(); G.audio.play('paper'); if (!G.notesRead.includes(id)) G.notesRead.push(id);
+  $('photo').classList.toggle('hide', !n.photo); if (n.photo) $('photo').src = photoCanvas(n.photo).toDataURL('image/jpeg', 0.85);
+  $('paper').classList.toggle('hide', !n.hand); $('paper').innerHTML = `<h3>${n.title}</h3>` + (n.hand || ''); $('rsub').textContent = n.photo ? n.text : (n.hand || ''); $('rsub').style.fontStyle = n.photo ? 'italic' : 'normal'; $('reader').classList.remove('hide'); };
+function closeRead() { $('reader').classList.add('hide'); const id = reading; reading = null; G.state = 'play'; G.lock(); onRead(id); }
+function onRead(id) {
+  const f = G.flags;
+  if (id === 'diario') G.queueVlog('camp', 0.8);
+  if (id === 'ranger') { f.knowKey = true; G.bark('«Detrás de los libros.» Vale. Me llevo la llave.'); G.queueVlog('water', 5); }
+  if (id === 'martha') G.bark('La estantería del dormitorio…');
+  if (id === 'lab1' && !f.readLab) { f.readLab = true; G.audio.play('tension'); G.setObjective('Coge la cizalla y abre la verja de la mina, al este de la casa'); G.bark(G.variant === 'floracion' ? 'Son ellos. Los desaparecidos son ELLOS.' : G.variant === 'proyecto' ? 'Los dejaron aquí. A propósito.' : 'Los tapiaron vivos. A todos.'); G.queueVlog('lab', 5); }
+}
+
+// ---------- interacción ----------
+function label(it) {
+  switch (it.kind) {
+    case 'pickup': return `Coger ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`;
+    case 'note': return 'Examinar';
+    case 'door': return it.door.locked ? 'Puerta (cerrada con llave)' : it.door.open ? 'Cerrar puerta' : 'Abrir puerta';
+    case 'lamp': return it.lamp.lit ? 'Apagar lámpara' : 'Encender lámpara de aceite';
+    case 'tv': return G.world.tv.on ? 'Apagar televisor' : 'Encender televisor';
+    case 'secret': return 'Estantería — hay marcas de arrastre en el suelo';
+    case 'gate': return 'Verja encadenada';
+    case 'fusebox': return 'Caja de fusibles';
+    case 'elevator': return 'Montacargas';
+  }
+}
+function interact(it) {
+  const W = G.world, A = G.audio, P = G.player, inv = G.inv;
+  switch (it.kind) {
+    case 'pickup': inv.add(it.item, it.n); it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); G.toast(`+ ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`);
+      if (it.item === 'hacha') { P.weapon = 'hacha'; G.toast('[1] empuñar / guardar · CLIC golpear'); }
+      if (it.item === 'cizalla') specimenBreak(); if (it.item === 'fusible') { G.noise(P.pos, 26, true); A.play('locked'); G.bark('Lo tengo. …Eso ha sonado demasiado.'); G.setObjective('Lleva el fusible al montacargas de la mina'); }
+      if (it.item === 'llave') G.setObjective('Entra en la casa'); if (it.item === 'piedra' && !G.flags.tRock) { G.flags.tRock = true; G.toast('[4] empuñar piedra · CLIC lanzar: van al ruido'); } break;
+    case 'note': if (!it.keep) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } G.read(it.note); break;
+    case 'door': { const d = it.door; if (d.locked) { if (inv.has('llave')) { d.locked = false; A.play('locked', { pos: d.pos }); G.toast('Has usado la llave'); } else { A.play('locked', { pos: d.pos }); P.emit(8); G.bark('Cerrada. Alguien tuvo que llevarse la llave.'); G.setObjective('La casa está cerrada con llave. Busca quién se la llevó.'); return; } }
+      d.set(!d.open); A.play('door', { pos: d.pos }); G.noise(d.pos, 9, true); if (d.id === 'd_front' && d.open && !G.flags.clock) clockEvent(); break; }
+    case 'lamp': if (!it.lamp.lit && !inv.has('mechero') && false) return; it.lamp.set(!it.lamp.lit); A.play('lighter'); P.emit(2.5); break;
+    case 'tv': W.tv.on = !W.tv.on; W.tv.src.on = W.tv.on; W.tv.screen.visible = W.tv.on; A.play('flick'); if (W.tv.on) { W.tv.stop = A.loop('static', W.tv.pos, 0.35); G.bark('Si esto suena, vendrán aquí. Y no a por mí.'); } else W.tv.stop?.(); break;
+    case 'secret': if (W.secret.open) return; W.secret.open = true; W.setCol(W.secret.col, false); it.on = false; A.play('door', { pos: it.pos }); A.play('rumble', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 12, true); G.bark('Detrás de los libros…'); G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: true, rot: 3 }); break;
+    case 'gate': if (!inv.has('cizalla')) { A.play('locked', { pos: it.pos }); P.emit(8); G.bark('Una cadena gruesa. Necesito algo para cortarla.'); if (!G.flags.readLab) G.setObjective('La verja de la mina está encadenada. La casa esconde algo.'); return; } openGate(); A.play('trap', { pos: it.pos }); A.play('door', { pos: it.pos }); G.noise(it.pos, 16, true); G.setObjective('Atraviesa la mina hasta el montacargas'); break;
+    case 'fusebox': if (G.flags.fuse) return; if (!inv.has('fusible')) { A.play('dry'); G.bark('Falta el fusible principal.'); G.setObjective('Falta el fusible. Alguien lo escondió en la galería sur, más allá del nido.'); return; } inv.take('fusible'); setFuse(); A.play('flick'); A.play('elevator', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 18, true); G.setObjective('Sube al montacargas'); break;
+    case 'elevator': if (!G.flags.fuse) { G.bark('No tiene corriente. La caja de fusibles está ahí al lado.'); return; }
+      G.choice('El montacargas zumba. Arriba hay cobertura. Abajo, todo lo que has visto.', [{ label: 'SUBIR Y PUBLICARLO TODO', fn: () => G.escape('publicar') }, ...(inv.has('dinamita') ? [{ label: 'SUBIR Y VOLAR EL POZO', fn: () => G.escape('sellar') }] : []), { label: 'TODAVÍA NO' }]); break;
+  }
+}
+function openGate() { const W = G.world; G.flags.gate = true; W.setCol(W.gateCol, false); W.gate.rotation.y += 1.35; W.gate.position.z -= 2.6; W.gate.position.x += 1.2; W.inter.find(i => i.id === 'gate').on = false; }
+function setFuse() { G.flags.fuse = true; G.world.fuseLight.material.color.setRGB(0.2, 3, 0.4); }
+function breakCell() { const W = G.world; G.flags.cell = true; W.cell.cols.forEach(c => W.setCol(c, false)); W.cell.bars.rotation.x = 0.0; W.cell.bars.visible = false; }
+function specimenBreak() { const W = G.world, e = G.enemies.list.find(e => e.id === 'specimen'); if (G.flags.cell) return; setTimeout(() => { if (G.state === 'ending') return; breakCell(); G.audio.play('bang', { pos: W.cell.spawn }); G.audio.play('trap', { pos: W.cell.spawn }); G.audio.play('sting', { vol: 0.7 }); G.player.shake = 0.8; if (e && e.state !== 'dead') { e.C.g.position.y = W.floorY(e.pos.x, e.pos.z); G.enemies.hunt(e, G.player.pos); } G.bark('¡La celda!'); }, 1400); }
+function clockEvent() { G.flags.clock = true; const W = G.world; let n = 0; const ring = () => { if (n++ >= 4 || G.state === 'ending') return; G.audio.play('chime', { pos: W.clockPos, vol: 1 }); G.noise(W.clockPos, 34, false); setTimeout(ring, 1700); }; setTimeout(ring, 900); setTimeout(() => G.bark('¡El reloj! Calla, calla, calla… Cierra la puerta. Cierra la puerta.'), 2400); G.setObjective('Registra la casa. No hagas ruido.'); }
+
+// ---------- zonas / eventos ----------
+function onZone(id) {
+  const A = G.audio, W = G.world, N = W.N, P = G.player, f = G.flags;
+  switch (id) {
+    case 'z_first': G.bark('Madre mía, cómo suena todo. La campanita, los cazos…'); G.toast('Tu equipo te delata. Abre la mochila [TAB] y silencia lo que puedas.'); break;
+    case 'z_camp': G.bark('Un campamento. Aquí ha habido gente.'); G.setObjective('Registra el campamento abandonado'); break;
+    case 'z_fork': spawnFirst(); A.play('farclick', { pos: N.G, vol: 1 }); G.bark('Chasquidos. Como… como un sónar.'); G.setObjective('Encuentra una salida'); break;
+    case 'z_water': G.bark('Agua. Esto va a sonar una barbaridad.'); break;
+    case 'z_nest': A.play('tension'); G.bark('Huesos. No pises los huesos. Y esos… esos están dormidos.'); G.queueVlog('nest', 6); break;
+    case 'z_g': A.play('rockfall', { pos: { x: N.D.x, y: P.pos.y, z: N.D.z }, vol: 1 }); P.shake = 0.7; G.noise(N.D, 30, false); G.bark('¡Joder! …Un desprendimiento. Eso lo ha oído todo el mundo.'); G.queueVlog('rock', 7); break;
+    case 'z_house': A.play('tension'); A.play('moan', { vol: 0.8 }); G.bark('No. No puede ser. Eso es… ¿una casa?'); G.setObjective('Entra en la casa'); break;
+    case 'z_living': G.queueVlog('house', 9); break;
+    case 'z_lab': A.play('tension'); G.bark('Un laboratorio. Detrás de la pared, todo este tiempo.'); break;
+    case 'z_mine': G.bark('Una mina. Raíles. Esto tiene que subir a alguna parte.'); break;
+    case 'z_end': G.setObjective(f.fuse ? 'Sube al montacargas' : 'Pon en marcha el montacargas'); G.queueVlog('mine', 4); break;
+  }
+}
+const R = (...names) => names.map(n => G.world.N[n]);
+function spawnFirst() { if (G.flags.first) return; G.flags.first = true; G.enemies.spawn('e1', G.world.N.G.x, G.world.N.G.z, { route: R('G', 'D', 'DE', 'D', 'DF', 'D') }); }
+function spawnAll() {
+  const E = G.enemies, N = G.world.N, H = G.world.HOUSE;
+  E.spawn('e2', N.E.x + 3, N.E.z - 4, { route: R('E', 'E2', 'E', 'EH') });
+  E.spawn('e3', N.F.x - 5, N.F.z - 5.5, { sleep: true, rot: 0.8 }); E.spawn('e4', N.F.x - 7.3, N.F.z + 1, { sleep: true, rot: 1.6 }); E.spawn('e5', N.F.x - 2, N.F.z + 7.3, { sleep: true, rot: 3 }); E.spawn('e5b', N.F2.x + 2.6, N.F2.z - 2.4, { sleep: true, rot: -2 });
+  E.spawn('e6', H.x0 + 10, H.z1 + 7, { route: [{ x: H.x0 - 7, z: H.z1 + 6 }, { x: H.x0 - 8, z: H.z0 - 6 }, { x: H.x1 + 6, z: H.z0 - 7 }, { x: H.x1 + 7, z: H.z1 + 6 }] });
+  E.spawn('e7', N.EH.x, N.EH.z, { route: [N.EH, { x: 130, z: 84 }, { x: 150, z: 86 }, N.FH, { x: 128, z: 112 }] });
+  E.spawn('e8', N.K.x - 3, N.K.z - 2, { route: R('K', 'J', 'I', 'J') });
+}
+G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
+// cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
+G.vlogQ = []; G.queueVlog = (id, delay = 2) => { if (G.flags['vlog_' + id] || G.vlogQ.some(q => q.id === id)) return; G.vlogQ.push({ id, t: delay }); };
+function vlogTick(dt) { const q = G.vlogQ[0]; if (!q || G.selfie) return; q.t -= dt; if (q.t > 0 || G.enemies.hunting || (G.enemies.nearest ?? 99) < 6 || !G.player.alive) return; G.vlogQ.shift(); if (!G.flags['vlog_' + q.id]) G.vlog(q.id); }
+
+// ---------- tienda de campaña: guardar ----------
+G.camp = async () => {
+  const P = G.player, W = G.world; if (W.inWater(P.pos.x, P.pos.z)) return G.toast('No puedes montar la tienda en el agua');
+  if (G.enemies.list.some(e => e.state !== 'dead' && e.state !== 'sleep' && e.pos.distanceTo(P.pos) < 16)) return G.toast('Hay algo demasiado cerca. Aquí no.');
+  G.state = 'cut'; P.frozen = true; G.audio.play('zip'); await G.fade(1, 1.2); G.audio.play('zip'); await wait(1300); P.health = Math.min(100, P.health + 30); P.stamina = 1; save(); await G.fade(0, 1.5); P.frozen = false; G.state = 'play'; G.toast('Has descansado. Partida guardada.'); G.lock();
+};
+function save() {
+  const P = G.player, W = G.world;
+  const s = { v: 1, variant: G.variant, pos: [P.pos.x, P.pos.z], yaw: P.yaw, health: P.health, batt: P.batt, phone: P.phone, weapon: P.weapon, bites: P.bites, upg: P.upg, inv: G.inv.items, flags: G.flags, taken: [...G.taken], notes: G.notesRead, vlogs: G.vlogs, objective: G.objective,
+    dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z]) };
+  localStorage.setItem('edlt_save', JSON.stringify(s));
+}
+function applySave(s) {
+  const P = G.player, W = G.world; G.variant = s.variant; P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
+  for (const it of W.inter) if (G.taken.has(it.id)) { it.on = false; if (it.obj) scene.remove(it.obj); }
+  for (const [id, open, locked] of s.doors) { const d = W.doors.find(d => d.id === id); if (d) { d.locked = locked; d.set(open); d.t = open ? 1 : 0; d.apply(d.t); } }
+  for (const l of W.lamps) if (s.lamps.includes(l.id)) l.set(true);
+  if (s.secret) { W.secret.open = true; W.setCol(W.secret.col, false); W.inter.find(i => i.id === 'secret').on = false; }
+  if (G.flags.gate) openGate(); if (G.flags.fuse) setFuse(); if (G.flags.cell) breakCell();
+  for (const z of W.zones) z.done = Math.hypot(z.x - P.pos.x, z.z - P.pos.z) < 60 && (G.flags['zone_' + z.id] || false);
+  if (G.flags.first) { G.flags.first = false; spawnFirst(); } if (s.secret && !s.dead.includes('specimen')) { const e = G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: !G.flags.cell, rot: 3 }); }
+  for (const e of G.enemies.list) if (s.dead.includes(e.id)) G.enemies.kill(e);
+  for (const [type, x, y, z] of s.traps) G.inv.placeTrap(type, new THREE.Vector3(x, y, z), true);
+  G.setObjective(s.objective || 'Encuentra una salida');
+}
+
+// ---------- arranque de partida ----------
+G.startPlay = async (fresh) => {
+  G.state = 'play'; $('game').classList.remove('hide'); G.post.setScene(scene); G.audio.startAmbience(); G.audio.setReverb(0.55); G.player.frozen = false;
+  if (fresh) { G.setObjective('Encuentra una salida'); G.fade(0, 2.5); G.toast('[F] Linterna · [R] Cambiar pilas · [G] Mechero · [Q] Infrarrojos · [H] Controles'); setTimeout(() => G.toast('[C] Agacharse: casi no haces ruido'), 5000); setTimeout(() => G.bark('Linterna. ¿Dónde está la linterna…?'), 1500); }
+  else G.fade(0, 1.5);
+  G.lock();
+};
+function newGame(load) {
+  $('menu').classList.add('hide'); G.audio.init();
+  G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1 };
+  spawnAll();
+  if (load) { applySave(load); G.post.u.uFade.value = 1; G.startPlay(false); }
+  else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
+}
+
+// ---------- entrada ----------
+addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') e.preventDefault(); if (e.repeat) return; inp.keys[e.code] = true; const P = G.player;
+  if ((G.state === 'intro' || G.state === 'vlog') && e.code === 'Enter') { G.skip = true; G.audio.hush(); return; }
+  if (G.state === 'read') { if (['KeyE', 'Space', 'Escape', 'Enter'].includes(e.code)) closeRead(); return; }
+  if (G.state !== 'play') return;
+  if (G.inv.isOpen) { if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') G.inv.close(); return; }
+  switch (e.code) {
+    case 'Tab': case 'KeyI': G.inv.open(); break;
+    case 'KeyE': if (P.target) interact(P.target); break;
+    case 'KeyF': P.setLight('flash'); break;
+    case 'KeyG': P.setLight('lighter'); break;
+    case 'KeyR': P.reload(); break;
+    case 'KeyH': case 'F1': e.preventDefault(); pause(true); break;
+    case 'KeyC': case 'ControlLeft': P.crouch = !P.crouch; break;
+    case 'KeyQ': if (P.phone > 0) { P.nv = !P.nv; G.audio.play('beep'); } else G.toast('El móvil no tiene batería'); break;
+    case 'KeyV': if (G.player.phone <= 3) G.toast('El móvil no tiene batería'); else if (G.enemies.hunting) G.toast('Ahora no. Te están cazando.'); else if (G.vlogQ.length) G.vlogQ[0].t = 0; else G.vlog('free'); break;
+    case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break;
+    case 'Escape': pause(true); break;
+  }
+});
+addEventListener('keyup', (e) => { inp.keys[e.code] = false; });
+addEventListener('blur', () => { inp.keys = {}; });
+addEventListener('mousemove', (e) => { if (document.pointerLockElement === $('c')) { inp.mx += e.movementX; inp.my += e.movementY; } });
+$('c').addEventListener('mousedown', (e) => { if (G.state !== 'play') return; if (document.pointerLockElement !== $('c')) { G.lock(); return; } if (e.button === 0) G.player.attack(); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== $('c') && G.state === 'play' && !G.inv.isOpen && !G.noAutoPause) pause(true); });
+function pause(on) { if (on && G.state === 'play') { G.state = 'pause'; $('pause').classList.remove('hide'); document.exitPointerLock?.(); } else if (!on && G.state === 'pause') { $('pause').classList.add('hide'); G.state = 'play'; G.lock(); } }
+$('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => location.reload();
+$('breload').onclick = () => { sessionStorage.setItem('edlt_autoload', '1'); location.reload(); };
+$('bvoice').onclick = () => { G.audio.voiceOn = !G.audio.voiceOn; $('bvoice').textContent = 'VOZ: ' + (G.audio.voiceOn ? 'ACTIVADA' : 'DESACTIVADA'); };
+
+// ---------- bucle ----------
+const clock = new THREE.Clock(); let dust;
+function frame() { requestAnimationFrame(frame); const dt = Math.min(0.05, clock.getDelta()); if (G.state === 'load' || G.state === 'menu') return; tick(dt); G.post.render(dt); }
+G.sim = (sec, keys = {}) => { for (let i = 0; i < sec * 30; i++) { Object.assign(inp.keys, keys); tick(1 / 30); } for (const k in keys) inp.keys[k] = false; };
+G.interact = (id) => interact(G.world.inter.find(i => i.id === id));
+function tick(dt) {
+  const live = G.state !== 'pause' && G.state !== 'read' && G.state !== 'choice' && !(G.state === 'play' && G.inv.isOpen);
+  if (live) {
+    G.time += dt; const P = G.player, W = G.world, A = G.audio, t = G.time;
+    for (const u of [...G.updaters]) u(dt, t);
+    P.update(dt, inp, t); inp.mx = inp.my = 0;
+    if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); }
+    if (G.state === 'play') {
+      for (const z of W.zones) if (!z.done && Math.hypot(P.pos.x - z.x, P.pos.z - z.z) < z.r) { z.done = true; G.flags['zone_' + z.id] = true; onZone(z.id); }
+      for (const d of G.decoys) { d.t -= dt; if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play('alarm', { pos: d.pos }); G.noise(d.pos, 28, false); } if (d.ring <= 0) scene.remove(d.obj); } } G.decoys = G.decoys.filter(d => d.ring > 0);
+      if (W.tv.on) { W.tv.nt = (W.tv.nt || 0) - dt; if (W.tv.nt <= 0) { W.tv.nt = 1.1; G.noise(W.tv.pos, 16, false); } W.tv.screen.material.color.setRGB(1.2 + Math.random(), 1.4 + Math.random(), 1.8 + Math.random()); }
+      const tg = P.target; $('prompt').innerHTML = tg ? `<b>E</b>${label(tg)}` : '';
+      $('noise').firstChild.style.width = clamp(P.noise / 18 * 100, 0, 100) + '%'; $('hp').firstChild.style.width = P.health + '%'; $('st').firstChild.style.width = P.stamina * 100 + '%';
+      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'piedra' ? ' · ' + G.inv.count('piedra') : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
+      heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;
+      G.post.u.uNV.value = P.nv ? 1 : 0;
+      vlogTick(dt);
+    }
+    const near = G.enemies.nearest ?? 99, fear = clamp(1 - near / 14, 0, 1); G.post.u.uFear.value += (fear - G.post.u.uFear.value) * Math.min(1, dt * 2); G.post.u.uDamage.value = Math.max(P.dmgFx, P.health < 35 ? 0.35 + 0.15 * Math.sin(t * 4) : 0);
+    A.hbRate = G.state === 'play' ? (near < 14 || G.enemies.hunting ? 60 + fear * 80 + (G.enemies.hunting ? 25 : 0) : P.health < 35 ? 70 : 0) : 0;
+    A.listener(camera); A.update(dt, G.post.rp.scene === scene && G.state !== 'ending', P.pos);
+    if (dust) { dust.material.opacity = P.flashOn && !P.nv && !G.selfie ? 0.28 : 0.0; dust.rotation.z = t * 0.03; }
+  } else inp.mx = inp.my = 0;
+}
+
+const DBG = new URLSearchParams(location.search).get('dbg'); if (DBG) { G.noAutoPause = true; G.audio.voiceOn = false; }
+// ---------- carga ----------
+(async () => {
+  await loadAll(renderer, (p) => $('loadbar').style.width = (p * 100) + '%');
+  G.world = buildWorld(scene); G.player = makePlayer(G); G.enemies = makeEnemies(G); G.inv = makeInventory(G); setupCutscenes(G);
+  { const n = 260, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const z = -1.8 - Math.random() * 7, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * -z * 0.42; pos[i * 3] = Math.cos(a) * r + 0.1; pos[i * 3 + 1] = Math.sin(a) * r - 0.1; pos[i * 3 + 2] = z; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); dust = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: 0xcfc8b8, size: 0.02, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; camera.add(dust); }
+  renderer.compile(scene, camera);
+  $('load').classList.add('hide'); let sv = null; try { sv = JSON.parse(localStorage.getItem('edlt_save')); } catch (e) { }
+  $('bcont').disabled = !sv; $('bnew').onclick = () => newGame(null); $('bcont').onclick = () => newGame(sv);
+  if (sessionStorage.getItem('edlt_autoload') && sv) { sessionStorage.removeItem('edlt_autoload'); G.state = 'menu'; $('menu').classList.remove('hide'); $('bcont').textContent = 'CARGAR ÚLTIMA PARTIDA'; }
+  else { G.state = 'menu'; $('menu').classList.remove('hide'); }
+  frame(); if (DBG) newGame(null);
+  G.tp = (x, z, yaw) => { G.player.pos.set(x, G.world.floorY(x, z), z); if (yaw !== undefined) G.player.yaw = yaw; G.player.pitch = 0; };
+})().catch(e => { console.error(e); $('load').firstElementChild.textContent = 'ERROR: ' + e.message; });

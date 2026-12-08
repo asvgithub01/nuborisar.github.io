@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { spawn, glowTex } from './assets.js';
+import { itemVisual } from './world.js';
+import { clamp, lerp } from './util.js';
+
+export const GEAR = {
+  campana: { n: 'Campana antiosos', d: 'Tintinea con cada paso. Pensada para que te oigan venir.', fix: 'Quitarla', need: {} },
+  casco: { n: 'Casco', d: 'La hebilla suelta golpea la carcasa cada vez que giras rápido la cabeza.', fix: 'Fijar con cinta', need: { cinta: 1 } },
+  mochila: { n: 'Mochila', d: 'Cazos y mosquetones chocan entre sí al andar y, sobre todo, al correr.', fix: 'Atar y acolchar', need: { cuerda: 1, tela: 1 } },
+  botas: { n: 'Botas', d: 'Suela dura: cada pisada cruje.', fix: 'Envolver en trapos', need: { tela: 2, cinta: 1 } },
+  cantimplora: { n: 'Cantimplora metálica', d: 'Medio vacía: chapotea y golpea la hebilla cuando avanzas agachado.', fix: 'Forrar con tela', need: { tela: 1 } },
+};
+
+export function makePlayer(G) {
+  const cam = G.camera, W = G.world, A = G.audio;
+  const P = {
+    pos: new THREE.Vector3(W.N.A.x + 3, 0, W.N.A.z + 0.5), yaw: -Math.PI / 2, pitch: 0, eyeCur: 1.65, crouch: false, health: 100, stamina: 1, flashOn: false, batt: 100, lighterOn: false, nv: false, phone: 65,
+    weapon: null, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
+  };
+  P.pos.y = W.floorY(P.pos.x, P.pos.z);
+  // --- luces
+  const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.56, 0.7, 1.55); spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; cam.add(spot, spot.target);
+  const pt = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); pt.position.set(-0.2, -0.1, -0.35); cam.add(pt); P.spot = spot; P.pt = pt;
+  // --- modelos en mano
+  const vm = new THREE.Group(); cam.add(vm); P.vm = vm; const held = {};
+  const prep = (o, len) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); const k = len / Math.max(s.x, s.y, s.z); const g = new THREE.Group(); o.position.sub(c); const inner = new THREE.Group(); inner.add(o); inner.scale.setScalar(k); g.add(inner); g.userData.inner = inner; g.traverse(m => { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; }); g.visible = false; vm.add(g); return g; };
+  held.flash = prep(spawn('vintage_flashlight'), 0.26); held.flash.position.set(-0.24, -0.2, -0.42); held.flash.userData.inner.rotation.set(0, -Math.PI / 2, 0);
+  held.lighter = prep(spawn('vintage_lighter'), 0.085); held.lighter.position.set(-0.2, -0.17, -0.38);
+  const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(4, 1.8, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flame.scale.set(0.035, 0.07, 1); flame.position.set(0, 0.07, 0); held.lighter.add(flame);
+  held.hacha = prep(spawn('hatchet'), 0.42); held.hacha.position.set(0.26, -0.2, -0.45);
+  held.pistola = prep(spawn('service_pistol'), 0.24); held.pistola.position.set(0.2, -0.17, -0.42);
+  held.spray = prep(itemVisual('spray'), 0.2); held.spray.position.set(0.22, -0.2, -0.4);
+  { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05, 0), W.rockMatI); held.piedra = prep(r, 0.1); held.piedra.position.set(0.22, -0.18, -0.4); }
+  P.held = held;
+
+  const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
+  P.dir = () => fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
+  P.emit = (r, snd, vol = 1) => { if (snd) A.play(snd, { vol }); G.noise(P.pos, r, true); };
+  P.setLight = (which) => {
+    if (which === 'flash') { if (!P.flashOn && P.batt <= 0) { if (G.inv.has('pilas')) P.reload(); else { G.toast('La linterna no tiene pilas'); A.play('dry'); return; } } P.flashOn = !P.flashOn; if (P.flashOn) P.lighterOn = false; A.play('flick'); P.emit(2); }
+    else { P.lighterOn = !P.lighterOn; if (P.lighterOn) { P.flashOn = false; A.play('lighter'); P.emit(2.5); } }
+  };
+  P.reload = () => { if (!G.inv.has('pilas')) return G.toast('No te quedan pilas'); if (P.batt > 95) return G.toast('La linterna está cargada'); G.inv.take('pilas'); P.batt = 100; A.play('flick'); A.play('clack', { vol: 0.4 }); P.emit(3); G.toast('Pilas cambiadas · linterna al 100%'); };
+  P.equip = (w) => { if (w && !G.inv.has(w === 'pistola' ? 'pistola' : w)) return; P.weapon = P.weapon === w ? null : w; A.play('zip', { vol: 0.3 }); };
+  P.hurt = (d) => { if (!P.alive) return; P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
+
+  P.attack = () => {
+    if (P.cd > 0 || P.frozen || !P.weapon) return; const E = G.enemies, d = P.dir();
+    const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
+    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); P.emit(9); hit.forEach(e => E.damage(e, 55)); P.shake = 0.2; } else P.emit(4); }, 180); }
+    else if (P.weapon === 'pistola') { if (!G.inv.has('balas')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('balas', 1); P.cd = 0.7; P.swing = 0.6; A.play('gun'); P.shake = 0.35; G.flash(); P.emit(95); const hit = cone(45, 0.992).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0] || cone(4, 0.9)[0]; if (hit) E.damage(hit, 500); }
+    else if (P.weapon === 'spray') { if (!G.inv.has('spray')) { A.play('dry'); return; } G.inv.take('spray', 1); P.cd = 1.2; A.play('spray'); P.emit(7); cone(5.5, 0.72).forEach(e => E.stun(e, 8)); G.toast(`Espray antiosos: ${G.inv.count('spray')} descargas`); if (!G.inv.has('spray')) P.weapon = null; }
+    else if (P.weapon === 'piedra') { if (!G.inv.has('piedra')) return; G.inv.take('piedra', 1); P.cd = 0.6; P.swing = 0.8; A.play('swing', { vol: 0.5 }); const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06, 0), W.rockMatI); m.position.copy(cam.position); G.scene.add(m); P.proj.push({ m, v: d.clone().multiplyScalar(15).add(new THREE.Vector3(0, 2.5, 0)) }); if (!G.inv.has('piedra')) P.weapon = null; }
+  };
+
+  const stepSnd = { gravel: 'step', wood: 'stepwood', water: 'stepwater', bone: 'stepbone' };
+  function step(sprint) {
+    P.stepN++; const surf = W.surface(P.pos.x, P.pos.z), c = P.crouch; let r = c ? 2.3 : sprint ? 15 : 7; r *= surf === 'water' ? 1.9 : surf === 'bone' ? 1.7 : surf === 'wood' ? 1.25 : 1; if (P.upg.botas) r *= 0.55;
+    A.play(c && surf === 'gravel' ? 'stepsoft' : stepSnd[surf], { vol: (c ? 0.25 : sprint ? 0.8 : 0.5) * (P.upg.botas ? 0.6 : 1) });
+    if (!P.upg.campana) { A.play('bell', { vol: c ? 0.35 : 0.7 }); r = Math.max(r, c ? 6 : sprint ? 17 : 11); }
+    if (!P.upg.mochila && (sprint || (!c && P.stepN % 2 === 0) || (c && P.stepN % 4 === 0))) { A.play('rattle', { vol: sprint ? 0.9 : c ? 0.3 : 0.55 }); r = Math.max(r, sprint ? 16 : c ? 4 : 9); }
+    if (!P.upg.cantimplora && c && P.stepN % 3 === 0) { A.play('drip', { vol: 0.5 }); A.play('clack', { vol: 0.25 }); r = Math.max(r, 4.5); }
+    G.noise(P.pos, r, true);
+  }
+
+  P.update = (dt, inp, time) => {
+    P.cd -= dt; P.helmCd -= dt; P.noise = Math.max(0, P.noise - dt * 14); P.dmgFx = Math.max(0, P.dmgFx - dt * 0.8); P.shake = Math.max(0, P.shake - dt * 1.5); P.swing = Math.max(0, P.swing - dt * 3.2);
+    let sprint = false, moved = 0;
+    if (!P.frozen && P.alive) {
+      const dyaw = -inp.mx * 0.0021 + (inp.keys.ArrowLeft ? 1.8 * dt : 0) - (inp.keys.ArrowRight ? 1.8 * dt : 0); P.yaw += dyaw; P.pitch = clamp(P.pitch - inp.my * 0.0021 + (inp.keys.ArrowUp ? dt : 0) - (inp.keys.ArrowDown ? dt : 0), -1.45, 1.45);
+      if (!P.upg.casco && Math.abs(dyaw) / dt > 3.6 && P.helmCd <= 0) { P.helmCd = 0.55; P.emit(7.5, 'clack', 0.8); }
+      const k = inp.keys; let fx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), fz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0); const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
+      sprint = (k.ShiftLeft || k.ShiftRight) && fz > 0 && !P.crouch && P.stamina > 0.04; const nUp = Object.values(P.upg).filter(Boolean).length, wet = W.inWater(P.pos.x, P.pos.z);
+      let sp = P.crouch ? 1.2 + nUp * 0.16 : sprint ? 5.3 : 2.7; if (wet) sp *= 0.62;
+      const s = Math.sin(P.yaw), c = Math.cos(P.yaw), tx = (c * fx - s * fz) * sp, tz = (-s * fx - c * fz) * sp;
+      P.vel.x = lerp(P.vel.x, tx, Math.min(1, dt * 10)); P.vel.z = lerp(P.vel.z, tz, Math.min(1, dt * 10));
+      const ox = P.pos.x, oz = P.pos.z, nx = ox + P.vel.x * dt, nz = oz + P.vel.z * dt;
+      if (!W.blocked(nx, oz)) P.pos.x = nx; else P.vel.x = 0; if (!W.blocked(P.pos.x, nz)) P.pos.z = nz; else P.vel.z = 0;
+      moved = Math.hypot(P.pos.x - ox, P.pos.z - oz);
+      P.stamina = clamp(P.stamina + (sprint ? -dt / 6.5 : dt / 9), 0, 1);
+      if (P.stamina < 0.25 && !sprint) { P.pantT -= dt; if (P.pantT <= 0) { P.pantT = 1.5; P.emit(4, 'breath'); } }
+      if (moved > 0.0005) { P.stepAcc += moved; P.bob += moved * (P.crouch ? 5 : 3.6); if (P.stepAcc > (P.crouch ? 0.62 : sprint ? 1.2 : 0.85)) { P.stepAcc = 0; step(sprint); } }
+      if (sprint && P.lighterOn && Math.random() < dt * 2) { P.lighterOn = false; G.toast('La carrera ha apagado el mechero'); }
+    }
+    P.pos.y = lerp(P.pos.y, W.floorY(P.pos.x, P.pos.z), Math.min(1, dt * 12));
+    P.eyeCur = lerp(P.eyeCur, P.crouch ? 0.95 : 1.65, Math.min(1, dt * 9));
+    // batería y luces
+    if (P.flashOn) { P.batt -= dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
+    if (P.nv) { P.phone -= dt * 100 / 170; if (P.phone <= 0) { P.phone = 0; P.nv = false; G.toast('El móvil se ha quedado sin batería'); } }
+    const flick = P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1;
+    { const d = P.dir(); let hd = 4; for (let s = 0.5; s < 4; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 3.8, 1.5), 0.1, 1), Math.min(1, dt * 5)); }
+    spot.intensity = P.flashOn && !G.selfie ? 62 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0;
+    if (G.selfie) { pt.color.setHex(0xffffff); pt.intensity = G.selfieNV ? 1.5 : 0; pt.distance = 13; }
+    else if (P.nv) { pt.color.setHex(0xffffff); pt.intensity = 2.6; pt.distance = 13; }
+    else if (P.lighterOn) { pt.color.setHex(0xff8a3a); pt.intensity = 2.3 * (0.82 + 0.18 * Math.sin(time * 13) * Math.sin(time * 7.1) + 0.06 * Math.sin(time * 41)); pt.distance = 9; }
+    else pt.intensity = 0;
+    // proyectiles
+    for (let i = P.proj.length - 1; i >= 0; i--) { const p = P.proj[i]; p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; const x = p.m.position.x, z = p.m.position.z; if (p.m.position.y <= W.floorY(x, z) + 0.05 || W.dist(x, z) < 0.3 || p.m.position.y > W.ceilY(x, z) || W.blocked(x, z, 0)) { p.m.position.y = Math.max(p.m.position.y, W.terrainY(x, z) + 0.05); A.play('rockhit', { pos: p.m.position, vol: 1 }); G.noise(p.m.position, 22, false); P.proj.splice(i, 1); } }
+    // cámara
+    if (!G.selfie) {
+      const bobY = Math.sin(P.bob * 2) * 0.035, bobX = Math.cos(P.bob) * 0.02;
+      cam.position.set(P.pos.x, P.pos.y + P.eyeCur + bobY, P.pos.z); cam.rotation.order = 'YXZ'; cam.rotation.set(P.pitch + (Math.random() - 0.5) * P.shake * 0.08, P.yaw + (Math.random() - 0.5) * P.shake * 0.08, bobX * 0.4 + (Math.random() - 0.5) * P.shake * 0.05);
+      held.flash.visible = P.flashOn; held.lighter.visible = P.lighterOn && !P.nv; for (const w of ['hacha', 'pistola', 'spray', 'piedra']) held[w].visible = P.weapon === w;
+      vm.position.set(Math.cos(P.bob) * 0.008, Math.abs(Math.sin(P.bob)) * 0.01 - (P.crouch ? 0.02 : 0), 0); vm.visible = !P.nv;
+      const sw = Math.sin(P.swing * Math.PI); if (P.weapon === 'hacha') held.hacha.rotation.set(-sw * 1.3, sw * 0.5, -0.25 + sw * 0.3); if (P.weapon === 'pistola') held.pistola.rotation.set(sw * 0.5, 0, 0); if (P.weapon === 'piedra') held.piedra.position.z = -0.4 - sw * 0.2;
+      // objetivo de interacción
+      const d = P.dir(); let best = null, bs = 0; for (const it of W.inter) { if (!it.on) continue; tmp.copy(it.pos).sub(cam.position); const dist = tmp.length(); if (dist > (it.r || 2.1)) continue; const dot = tmp.normalize().dot(d); if (dot < (dist < 1 ? 0.6 : 0.88)) continue; const sc = dot - dist * 0.04; if (sc > bs) { bs = sc; best = it; } } P.target = P.frozen ? null : best;
+    }
+  };
+  return P;
+}
