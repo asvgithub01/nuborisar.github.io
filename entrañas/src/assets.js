@@ -26,11 +26,10 @@ export async function loadAll(renderer, onProgress) {
     A.models[n] = g.scene; tick();
   }).catch(e => { console.warn('modelo', n, e); tick(); }));
   for (const n of GLBS) jobs.push(gl.loadAsync(`assets/models/${n}.glb`).then(g => { A.glb[n] = g; tick(); }));
-  // monstruo riggeado (modelo del usuario, Meshy + Mixamo)
+  // criatura a cuatro patas (modelo del usuario, Meshy): malla reducida con tools/quad-decimate.mjs; el esqueleto se monta en quad.js
   jobs.push((async () => {
-    const [d, nr, r] = await Promise.all([loadTex('assets/monster/diff.jpg', true), loadTex('assets/monster/nor.jpg'), loadTex('assets/monster/rough.jpg')]);
-    const fbx = (await gl.loadAsync('assets/monster/monster.glb')).scene; fbx.scale.setScalar(0.01); tick();
-    A.monster = { scene: fbx, tex: { d, n: nr, r } };
+    const [d, nr, r, buf] = await Promise.all([loadTex('assets/quad/diff.jpg', true), loadTex('assets/quad/nor.jpg'), loadTex('assets/quad/rough.jpg'), fetch('assets/quad/mesh.bin').then(x => x.arrayBuffer())]);
+    for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.quad = { buf, tex: { d, n: nr, r } }; tick();
   })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
   jobs.push((async () => {

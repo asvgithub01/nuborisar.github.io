@@ -41,7 +41,7 @@ function onRead(id) {
   const f = G.flags;
   if (id === 'diario') G.queueVlog('camp', 0.8);
   if (id === 'ranger') { f.knowKey = true; G.bark('«Detrás de los libros.» Vale. Me llevo la llave.'); G.queueVlog('water', 5); }
-  if (id === 'martha') G.bark('La estantería del dormitorio…');
+  if (id === 'martha' && !f.knowShelf) { f.knowShelf = true; G.bark('La estantería del dormitorio se mueve. Detrás hay algo.'); if (!G.world.secret.open) G.setObjective('Mueve la estantería del dormitorio'); }
   if (id === 'lab1' && !f.readLab) { f.readLab = true; G.audio.play('tension'); G.setObjective('Coge la cizalla y abre la verja de la mina, al este de la casa'); G.bark(G.variant === 'floracion' ? 'Son ellos. Los desaparecidos son ELLOS.' : G.variant === 'proyecto' ? 'Los dejaron aquí. A propósito.' : 'Los tapiaron vivos. A todos.'); G.queueVlog('lab', 5); }
 }
 
@@ -53,7 +53,7 @@ function label(it) {
     case 'door': return it.door.locked ? 'Puerta (cerrada con llave)' : it.door.open ? 'Cerrar puerta' : 'Abrir puerta';
     case 'lamp': return it.lamp.lit ? 'Apagar lámpara' : 'Encender lámpara de aceite';
     case 'tv': return G.world.tv.on ? 'Apagar televisor' : 'Encender televisor';
-    case 'secret': return 'Estantería — hay marcas de arrastre en el suelo';
+    case 'secret': return G.flags.knowShelf ? 'Mover la estantería' : 'Estantería';
     case 'gate': return 'Verja encadenada';
     case 'fusebox': return 'Caja de fusibles';
     case 'elevator': return 'Montacargas';
@@ -71,7 +71,7 @@ function interact(it) {
       d.set(!d.open); A.play('door', { pos: d.pos }); G.noise(d.pos, 9, true); if (d.id === 'd_front' && d.open && !G.flags.clock) clockEvent(); break; }
     case 'lamp': if (!it.lamp.lit && !inv.has('mechero') && false) return; it.lamp.set(!it.lamp.lit); A.play('lighter'); P.emit(2.5); break;
     case 'tv': W.tv.on = !W.tv.on; W.tv.src.on = W.tv.on; W.tv.screen.visible = W.tv.on; A.play('flick'); if (W.tv.on) { W.tv.stop = A.loop('static', W.tv.pos, 0.35); G.bark('Si esto suena, vendrán aquí. Y no a por mí.'); } else W.tv.stop?.(); break;
-    case 'secret': if (W.secret.open) return; W.secret.open = true; W.setCol(W.secret.col, false); it.on = false; A.play('door', { pos: it.pos }); A.play('rumble', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 12, true); G.bark('Detrás de los libros…'); G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: true, rot: 3 }); break;
+    case 'secret': if (W.secret.open) return; if (!G.flags.knowShelf) { A.play('locked', { pos: it.pos }); P.emit(3); G.bark('Libros viejos y polvo. Pesa una barbaridad; no pienso moverla sin un motivo.'); return; } W.secret.open = true; W.setCol(W.secret.col, false); it.on = false; A.play('door', { pos: it.pos }); A.play('rumble', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 12, true); G.bark('Detrás de los libros…'); G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: true, rot: 3 }); break;
     case 'gate': if (!inv.has('cizalla')) { A.play('locked', { pos: it.pos }); P.emit(8); G.bark('Una cadena gruesa. Necesito algo para cortarla.'); if (!G.flags.readLab) G.setObjective('La verja de la mina está encadenada. La casa esconde algo.'); return; } openGate(); A.play('trap', { pos: it.pos }); A.play('door', { pos: it.pos }); G.noise(it.pos, 16, true); G.setObjective('Atraviesa la mina hasta el montacargas'); break;
     case 'fusebox': if (G.flags.fuse) return; if (!inv.has('fusible')) { A.play('dry'); G.bark('Falta el fusible principal.'); G.setObjective('Falta el fusible. Alguien lo escondió en la galería sur, más allá del nido.'); return; } inv.take('fusible'); setFuse(); A.play('flick'); A.play('elevator', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 18, true); G.setObjective('Sube al montacargas'); break;
     case 'elevator': if (!G.flags.fuse) { G.bark('No tiene corriente. La caja de fusibles está ahí al lado.'); return; }
@@ -102,14 +102,14 @@ function onZone(id) {
   }
 }
 const R = (...names) => names.map(n => G.world.N[n]);
-function spawnFirst() { if (G.flags.first) return; G.flags.first = true; G.enemies.spawn('e1', G.world.N.G.x, G.world.N.G.z, { route: R('G', 'D', 'DE', 'D', 'DF', 'D') }); }
+function spawnFirst() { if (G.flags.first) return; G.flags.first = true; G.enemies.spawn('e1', G.world.N.G.x, G.world.N.G.z, { mode: 'circle', r: 3.4 }); }
 function spawnAll() {
   const E = G.enemies, N = G.world.N, H = G.world.HOUSE;
-  E.spawn('e2', N.E.x + 3, N.E.z - 4, { route: R('E', 'E2', 'E', 'EH') });
+  E.spawn('e2', N.E.x + 3, N.E.z - 4, { mode: 'still' });
   E.spawn('e3', N.F.x - 5, N.F.z - 5.5, { sleep: true, rot: 0.8 }); E.spawn('e4', N.F.x - 7.3, N.F.z + 1, { sleep: true, rot: 1.6 }); E.spawn('e5', N.F.x - 2, N.F.z + 7.3, { sleep: true, rot: 3 }); E.spawn('e5b', N.F2.x + 2.6, N.F2.z - 2.4, { sleep: true, rot: -2 });
-  E.spawn('e6', H.x0 + 10, H.z1 + 7, { route: [{ x: H.x0 - 7, z: H.z1 + 6 }, { x: H.x0 - 8, z: H.z0 - 6 }, { x: H.x1 + 6, z: H.z0 - 7 }, { x: H.x1 + 7, z: H.z1 + 6 }] });
-  E.spawn('e7', N.EH.x, N.EH.z, { route: [N.EH, { x: 130, z: 84 }, { x: 150, z: 86 }, N.FH, { x: 128, z: 112 }] });
-  E.spawn('e8', N.K.x - 3, N.K.z - 2, { route: R('K', 'J', 'I', 'J') });
+  E.spawn('e6', H.x0 + 10, H.z1 + 7, { mode: 'circle', r: 4 });
+  E.spawn('e7', N.EH.x, N.EH.z, { mode: 'still' });
+  E.spawn('e8', N.K.x - 3, N.K.z - 2, { mode: 'circle', r: 3 });
 }
 G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
@@ -129,7 +129,7 @@ function save() {
   localStorage.setItem('edlt_save', JSON.stringify(s));
 }
 function applySave(s) {
-  const P = G.player, W = G.world; G.variant = s.variant; P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
+  const P = G.player, W = G.world; G.variant = s.variant; P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; if (s.notes.includes('martha') || s.secret) G.flags.knowShelf = true; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
   for (const it of W.inter) if (G.taken.has(it.id)) { it.on = false; if (it.obj) scene.remove(it.obj); }
   for (const [id, open, locked] of s.doors) { const d = W.doors.find(d => d.id === id); if (d) { d.locked = locked; d.set(open); d.t = open ? 1 : 0; d.apply(d.t); } }
   for (const l of W.lamps) if (s.lamps.includes(l.id)) l.set(true);

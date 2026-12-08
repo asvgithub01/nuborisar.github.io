@@ -26,7 +26,7 @@ export function parseMesh(buf) {
 }
 
 // normales suaves sin costuras: se acumulan por posición, no por vértice (los vértices están duplicados en los cortes de UV)
-function smoothNormals(pos, idx, n) {
+export function smoothNormals(pos, idx, n) {
   const key = new Map(), id = new Uint32Array(n); let c = 0;
   for (let i = 0; i < n; i++) { const k = Math.round(pos[i * 3] * 5e4) + ',' + Math.round(pos[i * 3 + 1] * 5e4) + ',' + Math.round(pos[i * 3 + 2] * 5e4); let v = key.get(k); if (v === undefined) key.set(k, v = c++); id[i] = v; }
   const acc = new Float32Array(c * 3), nor = new Float32Array(n * 3);
