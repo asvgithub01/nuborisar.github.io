@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
 export const A = { models: {}, tex: {}, glb: {} };
 
@@ -30,7 +29,7 @@ export async function loadAll(renderer, onProgress) {
   // monstruo riggeado (modelo del usuario, Meshy + Mixamo)
   jobs.push((async () => {
     const [d, nr, r] = await Promise.all([loadTex('assets/monster/diff.jpg', true), loadTex('assets/monster/nor.jpg'), loadTex('assets/monster/rough.jpg')]);
-    const fbx = await new FBXLoader().loadAsync('assets/monster/monster.fbx'); fbx.scale.setScalar(0.01); tick();
+    const fbx = (await gl.loadAsync('assets/monster/monster.glb')).scene; fbx.scale.setScalar(0.01); tick();
     A.monster = { scene: fbx, tex: { d, n: nr, r } };
   })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
