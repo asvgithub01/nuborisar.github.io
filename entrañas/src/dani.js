@@ -52,8 +52,8 @@ export function buildDani(buf, tex) {
     const cw = (1 - hw) * sm(0.95, 1.3, y); w.fill(0); w[BI.head] = hw; w[BI.chest] = cw; w[BI.hips] = 1 - hw - cw;
     const [cr, cg, cb] = rgb(i), skin = cr > 55 && cr - cb > 0.2 * cr && cr >= cg, light = cr + cg + cb > 330, blue = cb > cr + 30;
     // piernas: por debajo de la cadera, cada lado a su pierna (muslo, espinilla y pie según la altura); la esterilla azul de detrás no cuenta
-    if (y < 1.0 && !blue) { const rx = x - J.hips[0], rz = z - J.hips[2], sd = rx * BR[0] + rz * BR[2], fw = rx * BF[0] + rz * BF[2];
-      if (fw > -0.2 || y < 0.8) { const li = 1 - sm(0.86, 1.0, y), sr = sm(-0.02, 0.02, sd); for (let k = 0; k < w.length; k++) w[k] *= 1 - li;
+    if (y < 1.0 && (!blue || y < 0.3)) { const rx = x - J.hips[0], rz = z - J.hips[2], sd = rx * BR[0] + rz * BR[2], fw = rx * BF[0] + rz * BF[2];
+      if (fw > -0.2 || y < 0.8) { const li = 1 - sm(0.86, 1.0, y), dl = (L) => { const H = J['upLeg' + L], K = J['leg' + L], F = J['foot' + L]; return Math.min(seg(x, y, z, H, K), seg(x, y, z, K, F), seg(x, y, z, F, [F[0] + BF[0] * 0.16, 0.03, F[2] + BF[2] * 0.16]), seg(x, y, z, F, [F[0] - BF[0] * 0.06, 0.02, F[2] - BF[2] * 0.06])); }, sr = y > 0.8 ? sm(-0.02, 0.02, sd) : sm(-0.012, 0.012, dl('L') - dl('R')); for (let k = 0; k < w.length; k++) w[k] *= 1 - li;
         for (const [sv, L] of [[sr, 'R'], [1 - sr, 'L']]) { const ky = J['leg' + L][1], ay = J['foot' + L][1], shin = 1 - sm(ky - 0.04, ky + 0.04, y), foot = 1 - sm(ay - 0.03, ay + 0.02, y); w[BI['upLeg' + L]] += li * sv * (1 - shin); w[BI['leg' + L]] += li * sv * (shin - foot); w[BI['foot' + L]] += li * sv * foot; } } }
     // brazos: la piel cercana al antebrazo y a la mano va entera con ellos (la correa que agarran no); la manga, con caída suave hacia el torso
     else if (y > 1.15 && y < 1.62 && hw === 0) for (const [L, out, tip] of ARMS) { const S = J['arm' + L], E = J['fore' + L], Wr = J['hand' + L];
@@ -114,14 +114,21 @@ export function buildDani(buf, tex) {
     tc.copy(dir).multiplyScalar(ca).addScaledVector(tb, Math.sqrt(1 - ca * ca)); qa.setFromUnitVectors(A.u0, tc);                            // hombro -> codo
     td.copy(dir).multiplyScalar(d).addScaledVector(tc, -A.a).normalize().applyQuaternion(qb.copy(qa).invert()); qb.setFromUnitVectors(A.f0, td);   // codo -> muñeca
     A.up.quaternion.slerpQuaternions(ID, qa, A.w); A.fo.quaternion.slerpQuaternions(ID, qb, A.w); };
-  let ph = 0;
+  let ph = 0, lastX = null, lastZ = 0, spd = 0; const qc = new THREE.Quaternion(), LEG = {}; for (const L of ['R', 'L']) { const H = V(J['upLeg' + L]), K = V(J['leg' + L]), F = V(J['foot' + L]); LEG[L] = { F, off: H.clone().sub(V(J.hips)), a: H.distanceTo(K), b: K.distanceTo(F), u0: K.clone().sub(H).normalize(), l0: F.clone().sub(K).normalize() }; }
   av.tick = (dt, time) => {
-    // andar: los muslos se balancean sobre el eje del cuerpo, la rodilla dobla al adelantar la pierna y la cadera sube y baja
-    ph += dt * 4.9 * av.walk; { const s = Math.sin(ph), wk = av.walk;
-      B.upLegR.quaternion.setFromAxisAngle(brv, s * 0.4 * wk); B.upLegL.quaternion.setFromAxisAngle(brv, -s * 0.4 * wk);
-      B.legR.quaternion.setFromAxisAngle(brv, -Math.max(0, Math.cos(ph)) * 0.75 * wk - 0.06 * wk); B.legL.quaternion.setFromAxisAngle(brv, -Math.max(0, -Math.cos(ph)) * 0.75 * wk - 0.06 * wk);
-      B.footR.quaternion.setFromAxisAngle(brv, -s * 0.15 * wk); B.footL.quaternion.setFromAxisAngle(brv, s * 0.15 * wk);
-      hips.position.y = J.hips[1] + (Math.abs(Math.cos(ph)) * 0.022 - 0.02) * wk; hips.rotation.set(0, s * 0.06 * wk, Math.cos(ph) * 0.02 * wk); }
+    // andar: cada pie se apoya en un punto del suelo y el cuerpo avanza sobre él (dos huesos hacia el tobillo), al ritmo de la velocidad real
+    { const wk = av.walk, gx = g.position.x, gz = g.position.z; let v = 0; if (lastX !== null && dt > 1e-4) v = Math.hypot(gx - lastX, gz - lastZ) / dt; lastX = gx; lastZ = gz; spd += ((v > 0.15 ? Math.min(v, 4) : 1.15 * wk) / SCALE - spd) * Math.min(1, dt * 6);
+      if (wk < 0.01) { hips.position.y = J.hips[1]; hips.rotation.set(0, 0, 0); for (const L of ['R', 'L']) { B['upLeg' + L].quaternion.identity(); B['leg' + L].quaternion.identity(); B['foot' + L].quaternion.identity(); } }
+      else { const stride = THREE.MathUtils.clamp(0.36 + 0.22 * spd, 0.3, 0.85); ph += dt * spd * 0.6 / stride * 6.2832;
+        hips.position.y = J.hips[1] + (-0.034 + 0.017 * Math.cos(ph * 2 + 0.6)) * wk; hips.rotation.set(0, Math.sin(ph) * 0.07 * wk, Math.cos(ph) * 0.025 * wk);
+        for (const L of ['R', 'L']) { const G2 = LEG[L], u = ((ph / 6.2832 + (L === 'R' ? 0 : 0.5)) % 1 + 1) % 1; let fz, lift = 0; if (u < 0.6) fz = 1 - 2 * u / 0.6; else { const t = (u - 0.6) / 0.4, e = t * t * (3 - 2 * t); fz = -1 + 2 * e; lift = Math.sin(Math.PI * t); }
+          ta.copy(G2.off).applyQuaternion(hips.quaternion).add(hips.position);                                                    // cadera
+          tb.copy(G2.F).addScaledVector(bfv, fz * stride * 0.5 * wk); tb.y += lift * 0.085 * wk + Math.max(0, -fz - 0.55) * 0.05 * wk;   // tobillo
+          td.copy(tb).sub(ta); let d = td.length(); const max = (G2.a + G2.b) * 0.995; if (d > max) d = max; td.normalize(); const ca = THREE.MathUtils.clamp((G2.a * G2.a + d * d - G2.b * G2.b) / (2 * G2.a * d), -1, 1);
+          tc.copy(bfv).addScaledVector(td, -bfv.dot(td)).normalize(); tc.multiplyScalar(Math.sqrt(1 - ca * ca)).addScaledVector(td, ca);       // muslo
+          td.multiplyScalar(d).addScaledVector(tc, -G2.a).normalize();                                                                // espinilla
+          qa.setFromUnitVectors(G2.u0, tc); qb.setFromUnitVectors(G2.l0, td); qc.setFromAxisAngle(brv, (lift * 0.3 + Math.max(0, -fz - 0.4) * 0.7 - Math.max(0, fz - 0.6) * 0.5) * wk);
+          B['upLeg' + L].quaternion.copy(hips.quaternion).invert().multiply(qa); B['leg' + L].quaternion.copy(qa).invert().multiply(qb); B['foot' + L].quaternion.copy(qb).invert().multiply(qc); } } }
     // brazos: el que sujeta el palo de selfie se estira hacia la cámara; el otro saluda o gesticula al hablar, y con miedo no suelta la correa
     for (const L of ['R', 'L']) { const A = ARM[L], holds = av.reach && av.reach.side === L; let on = 0;
       if (holds) { on = 1; A.goal.copy(av.reach.target); }

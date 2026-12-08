@@ -19,8 +19,16 @@ export function makePlayer(G) {
   };
   P.pos.y = W.floorY(P.pos.x, P.pos.z);
   // --- luces
-  const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.56, 0.7, 1.55); spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; cam.add(spot, spot.target);
+  const cookie = (() => { const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const cx = cv.getContext('2d'), im = cx.createImageData(n, n), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = (x + 0.5) / n * 2 - 1, dy = (y + 0.5) / n * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+      const hot = 1 - sm(0.12, 0.5, r), corona = (1 - sm(0.8, 0.98, r)) * (0.3 + 0.018 * Math.cos(r * 26) * sm(0.3, 0.5, r)), rim = Math.exp(-(((r - 0.86) / 0.035) ** 2)) * 0.1, dip = Math.exp(-(((r - 0.43) / 0.05) ** 2)) * 0.05;
+      const blot = 1 + 0.05 * Math.sin(a * 3 + 1.3) * sm(0.2, 0.7, r) + 0.03 * Math.sin(a * 7 + r * 9);
+      const v = Math.max(0, (hot * 0.6 + corona + rim - dip) * blot), k = (y * n + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.min(255, Math.pow(v, 1 / 2.2) * 255); im.data[k + 3] = 255; }
+    cx.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.66, 0.12, 1.45); spot.map = cookie; spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; cam.add(spot, spot.target);
   const pt = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); pt.position.set(-0.2, -0.1, -0.35); cam.add(pt); P.spot = spot; P.pt = pt;
+  // luz que rebota en lo que alumbras: un resplandor tenue alrededor, para que no sea un círculo recortado sobre negro
+  const spill = new THREE.PointLight(0xfff1dc, 0, 7, 1.6); spill.position.set(0, -0.1, -1.2); cam.add(spill);
   // --- modelos en mano
   const vm = new THREE.Group(); cam.add(vm); P.vm = vm; const held = {};
   const prep = (o, len) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); const k = len / Math.max(s.x, s.y, s.z); const g = new THREE.Group(); o.position.sub(c); const inner = new THREE.Group(); inner.add(o); inner.scale.setScalar(k); g.add(inner); g.userData.inner = inner; g.traverse(m => { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; }); g.visible = false; vm.add(g); return g; };
@@ -88,8 +96,8 @@ export function makePlayer(G) {
     if (P.flashOn) { P.batt -= dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
     if (P.nv) { P.phone -= dt * 100 / 170; if (P.phone <= 0) { P.phone = 0; P.nv = false; G.toast('El móvil se ha quedado sin batería'); } }
     const flick = P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1;
-    { const d = P.dir(); let hd = 4; for (let s = 0.5; s < 4; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 3.8, 1.5), 0.1, 1), Math.min(1, dt * 5)); }
-    spot.intensity = P.flashOn && !G.selfie ? 62 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0;
+    { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
+    spot.intensity = P.flashOn && !G.selfie ? 50 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.022;
     if (G.selfie) { pt.color.setHex(0xffffff); pt.intensity = G.selfieNV ? 1.5 : 0; pt.distance = 13; }
     else if (P.nv) { pt.color.setHex(0xffffff); pt.intensity = 2.6; pt.distance = 13; }
     else if (P.lighterOn) { pt.color.setHex(0xff8a3a); pt.intensity = 2.3 * (0.82 + 0.18 * Math.sin(time * 13) * Math.sin(time * 7.1) + 0.06 * Math.sin(time * 41)); pt.distance = 9; }
