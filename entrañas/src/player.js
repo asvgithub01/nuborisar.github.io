@@ -69,7 +69,7 @@ export function makePlayer(G) {
     if (!P.frozen && P.alive) {
       const dyaw = -inp.mx * 0.0021 + (inp.keys.ArrowLeft ? 1.8 * dt : 0) - (inp.keys.ArrowRight ? 1.8 * dt : 0); P.yaw += dyaw; P.pitch = clamp(P.pitch - inp.my * 0.0021 + (inp.keys.ArrowUp ? dt : 0) - (inp.keys.ArrowDown ? dt : 0), -1.45, 1.45);
       if (!P.upg.casco && Math.abs(dyaw) / dt > 3.6 && P.helmCd <= 0) { P.helmCd = 0.55; P.emit(7.5, 'clack', 0.8); }
-      const k = inp.keys; let fx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), fz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0); const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
+      const k = inp.keys; let fx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + (inp.jx || 0), fz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) + (inp.jz || 0); const l = Math.hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; }
       sprint = (k.ShiftLeft || k.ShiftRight) && fz > 0 && !P.crouch && P.stamina > 0.04; const nUp = Object.values(P.upg).filter(Boolean).length, wet = W.inWater(P.pos.x, P.pos.z);
       let sp = P.crouch ? 1.2 + nUp * 0.16 : sprint ? 5.3 : 2.7; if (wet) sp *= 0.62;
       const s = Math.sin(P.yaw), c = Math.cos(P.yaw), tx = (c * fx - s * fz) * sp, tz = (-s * fx - c * fz) * sp;

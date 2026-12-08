@@ -1,3 +1,4 @@
+import { initTouch, initFullscreen } from './touch.js';
 import * as THREE from 'three';
 import { loadAll, glowTex } from './assets.js';
 import { makePost } from './post.js';
@@ -12,7 +13,7 @@ import { clamp, wait } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const G = window.G = { state: 'load', flags: {}, traps: [], decoys: [], updaters: new Set(), notesRead: [], taken: new Set(), vlogs: 0, variant: 'linaje', selfie: false, selfieNV: false, time: 0, objective: '' };
-const inp = { keys: {}, mx: 0, my: 0 };
+const inp = { keys: {}, mx: 0, my: 0, jx: 0, jz: 0 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
@@ -24,7 +25,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); G.
 // ---------- UI helpers ----------
 G.toast = (t) => { const d = document.createElement('div'); d.textContent = t; $('toast').appendChild(d); setTimeout(() => d.remove(), 4600); };
 G.setObjective = (t) => { if (G.objective === t) return; G.objective = t; $('obj').innerHTML = `<small>OBJETIVO</small>${t}`; $('obj').style.opacity = 1; };
-G.lock = () => { if (G.state === 'play' && !G.inv.isOpen) $('c').requestPointerLock?.()?.catch?.(() => { }); };
+G.lock = () => { if (!G.touch && G.state === 'play' && !G.inv.isOpen) $('c').requestPointerLock?.()?.catch?.(() => { }); };
 G.flash = () => { G.player.pt.intensity = 30; };
 let heardT = 0; G.onHeard = () => { heardT = 2.2; };
 G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
@@ -179,6 +180,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { inp.keys[e.code] = false; });
 addEventListener('blur', () => { inp.keys = {}; });
+initTouch(G, inp); initFullscreen($('bfull'), $('bfull2'));
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === $('c')) { inp.mx += e.movementX; inp.my += e.movementY; } });
 $('c').addEventListener('mousedown', (e) => { if (G.state !== 'play') return; if (document.pointerLockElement !== $('c')) { G.lock(); return; } if (e.button === 0) G.player.attack(); });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== $('c') && G.state === 'play' && !G.inv.isOpen && !G.noAutoPause) pause(true); });

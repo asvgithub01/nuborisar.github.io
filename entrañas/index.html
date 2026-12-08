@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Entrañas de la Tierra</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#d8d4c8;user-select:none}
   canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -71,6 +71,31 @@
   #ecount{font-size:12px;letter-spacing:.3em;opacity:.5;margin-bottom:10px}@keyframes fin{to{opacity:1}}
   #choice{flex-direction:column}
   #skip{position:fixed;right:26px;bottom:22px;font-size:12px;letter-spacing:.2em;opacity:.5}
+  /* táctil */
+  body.touch{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #touch{position:fixed;inset:0;pointer-events:none;z-index:3}
+  #touch button{pointer-events:auto;touch-action:none;background:rgba(0,0,0,.28);border:1px solid rgba(216,212,200,.45);color:#d8d4c8;font:600 10px "Segoe UI",system-ui,sans-serif;letter-spacing:.08em;border-radius:22px;height:40px;padding:0 12px;margin:0}
+  #touch button.down,#touch button.hot{background:rgba(216,212,200,.75);color:#000}
+  #ttop{position:absolute;right:max(14px,env(safe-area-inset-right));top:52px;display:flex;gap:8px}
+  #tleft{position:absolute;left:max(14px,env(safe-area-inset-left));top:52px;display:flex;flex-wrap:wrap;gap:7px;max-width:calc(100vw - 230px)}
+  #tleft button{height:34px}
+  #tright{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:18px;display:grid;grid-template-columns:auto auto;gap:10px;justify-items:end;align-items:end}
+  #tright button{height:56px;min-width:84px;border-radius:30px;font-size:11px}#tright #tatk{height:76px;min-width:92px;border-radius:40px}
+  #tstick{position:absolute;width:0;height:0;display:none}#tstick.on{display:block}
+  #tstick:before{content:"";position:absolute;left:-62px;top:-62px;width:124px;height:124px;border-radius:50%;border:1px solid rgba(216,212,200,.4);background:rgba(0,0,0,.2)}
+  #tstick i{position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;background:rgba(216,212,200,.55)}
+  #trotate{display:none}
+  @media (orientation:portrait){body.touch #trotate{display:flex;position:fixed;inset:0;z-index:20;background:#000;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:19px;letter-spacing:.08em}}
+  body.touch #hud{left:auto;right:max(16px,env(safe-area-inset-right));top:104px;bottom:auto;font-size:9px;text-align:right}body.touch #hud .bar{width:110px;margin:2px 0 6px auto}
+  body.touch #hudR{right:auto;left:50%;transform:translateX(-50%);bottom:8px;text-align:center;font-size:12px}body.touch #hudR span{display:inline-block;margin:0 8px}
+  body.touch #obj{left:max(14px,env(safe-area-inset-left));top:10px;font-size:13px;max-width:44vw}body.touch #toast{top:10px;font-size:13px;max-width:44vw}
+  body.touch #skip{pointer-events:auto;opacity:.85;border:1px solid #d8d4c8;border-radius:20px;padding:10px 16px;z-index:6}
+  body.touch #subs{font-size:17px;bottom:6%}body.touch #prompt{top:60%;font-size:15px}body.touch #prompt b{display:none}
+  body.touch .btn{padding:13px 30px}
+  @media (max-height:520px){h1{font-size:34px}h1 small{font-size:11px;margin-top:6px}#menu>div{margin-top:14px!important}.btn{margin:7px auto;padding:8px 26px!important;font-size:14px}.keys{margin-top:10px;font-size:11px;line-height:1.6;padding:0 16px}
+    #pause h1{font-size:24px!important}#paper{font-size:16px;padding:20px 26px;max-height:56vh}#rsub{font-size:14px;margin-top:10px}
+    #inv .box{height:94vh;gap:14px}#grid{grid-template-columns:repeat(8,1fr)}.slot{font-size:22px}#ending h1{font-size:30px}#etext{font-size:15px;margin:14px 0;max-height:46vh;overflow:auto}}
+  @media (max-width:700px){h1{font-size:30px;text-align:center}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 </head>
@@ -89,10 +114,10 @@
 <div id="load" class="panel"><div style="letter-spacing:.4em;font-size:13px;margin-bottom:12px">DESCENDIENDO…</div><div class="bar"><i id="loadbar" style="width:0"></i></div></div>
 <div id="menu" class="panel hide">
   <h1>ENTRAÑAS DE LA TIERRA<small>ALGO ESCUCHA BAJO LOS APALACHES</small></h1>
-  <div style="margin-top:44px"><button class="btn" id="bnew">NUEVA PARTIDA</button><button class="btn" id="bcont">CONTINUAR</button><button class="btn" id="bvoice">VOZ: ACTIVADA</button></div>
+  <div style="margin-top:44px"><button class="btn" id="bnew">NUEVA PARTIDA</button><button class="btn" id="bcont">CONTINUAR</button><button class="btn" id="bvoice">VOZ: ACTIVADA</button><button class="btn" id="bfull">PANTALLA COMPLETA</button></div>
   <div class="keys"><b>WASD</b> moverse · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar · <b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>Q</b> cámara infrarroja · <b>V</b> selfie · <b>TAB</b> mochila<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar · <b>H</b>/<b>ESC</b> pausa y controles<br>Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.</div>
 </div>
-<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
+<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bfull2">PANTALLA COMPLETA</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
 <div id="reader" class="panel hide"><img id="photo" class="hide"><div id="paper"></div><div id="rsub"></div><div id="rhint">[E] / [ESPACIO] CERRAR</div></div>
 <div id="inv" class="panel hide"><div class="box">
   <div class="col"><h2>MOCHILA</h2><div id="grid"></div><div id="det"></div><h2 style="margin-top:14px">NOTAS Y FOTOGRAFÍAS</h2><div id="notelist"></div></div>
