@@ -74,8 +74,8 @@ export function buildHouse(W) {
   // --- laboratorio
   P('metal_office_desk', 17, 9.3, Math.PI); const dk = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]); const dy = dk.max.y;
   P('vintage_microscope', 16.5, 9.4, 2.6, { y: dy, col: false }); addNote(W, 'n_lab1', 'lab1', X(17.2), Z(9.2), { y: dy }); addNote(W, 'n_labfoto', 'labfoto', X(17.75), Z(9.35), { y: dy, photo: 1 });
-  P('steel_frame_shelves_01', 19.5, 6.2, -Math.PI / 2); P('steel_frame_shelves_01', 19.5, 8.2, -Math.PI / 2); P('old_military_crate', 14.7, 2.2, 0.1); const cr = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]);
-  addPickup(W, 'p_cizalla', 'cizalla', 1, X(14.75), Z(2.2), { y: cr.max.y, rot: 0.6 }); addPickup(W, 'p_lab_balas', 'balas', 4, X(18.8), Z(6.0), { y: Y }); addPickup(W, 'p_lab_botiquin', 'botiquin', 1, X(18.9), Z(8.0), { y: Y }); addNote(W, 'n_lab2', 'lab2', X(15.2), Z(5.2), { y: Y });
+  P('steel_frame_shelves_01', 19.5, 6.2, -Math.PI / 2); P('steel_frame_shelves_01', 19.5, 8.2, -Math.PI / 2); P('old_military_crate', 15.25, 2.2, 0.1); const cr = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]);
+  addPickup(W, 'p_cizalla', 'cizalla', 1, X(15.3), Z(2.2), { y: cr.max.y, rot: 0.6 }); addPickup(W, 'p_lab_balas', 'balas', 4, X(18.8), Z(6.0), { y: Y }); addPickup(W, 'p_lab_botiquin', 'botiquin', 1, X(18.9), Z(8.0), { y: Y }); addNote(W, 'n_lab2', 'lab2', X(15.2), Z(5.2), { y: Y });
   P('old_gas_mask', 16.2, 9.2, 0.5, { y: dy, col: false }); W.addLamp(X(15.2), Z(9.4), Y, 'l_lab');
   const redPos = new THREE.Vector3(X(17), Y + 2.45, Z(5)); W.addSource(redPos, 0xff1808, 2.2, true, 0.5); const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.2, 0.1) })); bulb.position.copy(redPos); g.add(bulb);
   // celda del espécimen
