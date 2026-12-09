@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { A, mat, scatter } from './assets.js';
+import { A, mat, scatter, canvasTex } from './assets.js';
 import { makeCreature } from './enemies.js';
 import { buildDani, BODY_YAW } from './dani.js';
 import { endingText } from './story.js';
@@ -10,23 +10,59 @@ import { wait, mulberry, fbm } from './util.js';
 const $ = (id) => document.getElementById(id);
 
 
+// rama de conífera pintada: eje, ramillas alternas y agujas, con transparencia
+function branchTex() {
+  const t = canvasTex(256, 512, (g, w, h) => { const r = mulberry(3); g.lineCap = 'round';
+    const needles = (x0, y0, x1, y1, n, len) => { for (let i = 0; i < n; i++) { const k = i / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k, a = Math.atan2(y1 - y0, x1 - x0) + (i % 2 ? 1 : -1) * (0.45 + r() * 0.5), l = len * (0.6 + r() * 0.6);
+      g.strokeStyle = 'hsl(' + (95 + r() * 45) + ',' + (32 + r() * 25) + '%,' + (12 + r() * 20) + '%)'; g.lineWidth = 1.6 + r() * 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } };
+    for (let i = 0; i < 15; i++) { const k = i / 14, y = h - 14 - k * (h - 50), len = (1 - k * 0.78) * 112, sd = i % 2 ? 1 : -1; for (const s2 of [sd, -sd * 0.8]) { const x1 = w / 2 + s2 * len, y1 = y - len * 0.62 - 6;
+      g.strokeStyle = '#2a1d12'; g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, y); g.lineTo(x1, y1); g.stroke(); needles(w / 2, y, x1, y1, 34, 17); } }
+    g.strokeStyle = '#2a1d12'; g.lineWidth = 5; g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 20); g.stroke(); needles(w / 2, h - 10, w / 2, 14, 90, 20); });
+  t.anisotropy = 8; return t;
+}
+// conífera: tronco que se afina y pisos de ramas (dos láminas cruzadas por rama) que caen más cuanto más abajo
+function pineGeo(rng) {
+  const H = 14 + rng() * 6, trunk = new THREE.CylinderGeometry(0.05, 0.24 + rng() * 0.1, H, 8, 8); trunk.translate(0, H / 2, 0); const tp = trunk.attributes.position, bend = (rng() - 0.5) * 0.5;
+  for (let i = 0; i < tp.count; i++) tp.setX(i, tp.getX(i) + Math.sin(tp.getY(i) / H * Math.PI) * bend); trunk.computeVertexNormals();
+  const cards = []; let y = H * (0.3 + rng() * 0.1);
+  while (y < H * 0.985) { const t = y / H, L = (1 - t) * (3.0 + rng() * 0.8) + 0.45, n = 5 + (rng() * 3 | 0), a0 = rng() * 6.28;
+    for (let k = 0; k < n; k++) { const az = a0 + k / n * 6.283 + (rng() - 0.5) * 0.5, l = L * (0.75 + rng() * 0.4), droop = 0.15 + 0.5 * (1 - t) + (rng() - 0.5) * 0.25;
+      for (const flat of [1, 0]) { const c = new THREE.PlaneGeometry(l * (flat ? 0.62 : 0.4), l, 1, 3); c.translate(0, l / 2, 0); const p = c.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) / l; p.setZ(i, p.getZ(i) + v * v * l * 0.16); }
+        if (!flat) c.rotateY(Math.PI / 2); c.rotateX(Math.PI / 2 + droop); c.rotateY(az); c.translate(Math.sin(y / H * Math.PI) * bend, y + (rng() - 0.5) * 0.25, 0); cards.push(c); } }
+    y += 0.5 + 0.55 * (1 - t) + rng() * 0.2; }
+  const leaf = mergeGeometries(cards), lp = leaf.attributes.position, ln = leaf.attributes.normal; for (let i = 0; i < lp.count; i++) { const x = lp.getX(i), z = lp.getZ(i), l = Math.hypot(x * 0.45, 1, z * 0.45); ln.setXYZ(i, x * 0.45 / l, 1 / l, z * 0.45 / l); }
+  return { trunk, leaf };
+}
+
 function buildForest() {
-  const s = new THREE.Scene(); s.fog = new THREE.FogExp2(0x1c2434, 0.04);
-  const sky = new THREE.SphereGeometry(280, 24, 16), col = [], c = new THREE.Color(), p = sky.attributes.position; for (let i = 0; i < p.count; i++) { const h = p.getY(i) / 280; h < 0.12 ? c.setRGB(0.9, 0.38, 0.14).lerp(new THREE.Color(0.2, 0.2, 0.42), Math.max(0, h) / 0.12) : c.setRGB(0.2, 0.2, 0.42).lerp(new THREE.Color(0.01, 0.015, 0.05), Math.min(1, (h - 0.12) / 0.5)); col.push(c.r, c.g, c.b); }
+  const s = new THREE.Scene(); s.fog = new THREE.FogExp2(0x2a2a38, 0.03); const gy = (x, z) => (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6) + (fbm(x * 0.4 + 9, z * 0.4) - 0.5) * 0.25 * Math.min(1, Math.abs(x) / 2.5);
+  const sky = new THREE.SphereGeometry(280, 24, 16), col = [], c = new THREE.Color(), p = sky.attributes.position; for (let i = 0; i < p.count; i++) { const h = p.getY(i) / 280; h < 0.12 ? c.setRGB(1.0, 0.46, 0.17).lerp(new THREE.Color(0.24, 0.24, 0.48), Math.max(0, h) / 0.12) : c.setRGB(0.24, 0.24, 0.48).lerp(new THREE.Color(0.02, 0.03, 0.08), Math.min(1, (h - 0.12) / 0.5)); col.push(c.r, c.g, c.b); }
   sky.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
-  s.add(new THREE.HemisphereLight(0x7888b8, 0x241a0e, 2.9)); const sun = new THREE.DirectionalLight(0xff9a50, 3.2); sun.position.set(-14, 7, -22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -18; sc.far = 80; sun.shadow.bias = -0.001; s.add(sun, sun.target); s.userData.sun = sun;
-  const gg = new THREE.PlaneGeometry(240, 240, 80, 80); gg.rotateX(-Math.PI / 2); const gp = gg.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); gp.setY(i, (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6)); } gg.computeVertexNormals();
-  const gm = mat(A.tex.forest_floor && A.tex.forest_floor.d ? 'forest_floor' : 'forest_leaves_02', 60, 60); const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; s.add(ground);
-  const rng = mulberry(7), N = 420, trunkG = new THREE.CylinderGeometry(0.16, 0.38, 18, 8); trunkG.translate(0, 9, 0);
-  const cones = []; for (let i = 0; i < 6; i++) { const cg = new THREE.ConeGeometry(3.2 - i * 0.42, 4.2, 9); cg.translate(0, 6 + i * 2.3, 0); cones.push(cg); } const leafG = mergeGeometries(cones);
-  const trunks = new THREE.InstancedMesh(trunkG, mat('pine_bark', 2, 6), N), leaves = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: 0x122a1a, roughness: 1, flatShading: true }), N), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (let i = 0; i < N; i++) { let x, z; do { x = (rng() - 0.5) * 150; z = -30 + rng() * 130; } while (Math.abs(x) < 2.4); const sc2 = 0.7 + rng() * 0.8, y = (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6) - 0.2; e.set((rng() - 0.5) * 0.06, rng() * 6.28, (rng() - 0.5) * 0.06); m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(sc2, sc2, sc2)); trunks.setMatrixAt(i, m); leaves.setMatrixAt(i, m); }
-  trunks.castShadow = leaves.castShadow = true; trunks.frustumCulled = leaves.frustumCulled = false; s.add(trunks, leaves);
-  // sotobosque escaneado (Poly Haven): helechos, hierba, arbustos, rocas con musgo, tocones y troncos caídos
-  { const gy = (x, z) => (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6), r2 = mulberry(21);
-    const L = (n, min, max, s0, s1, tilt = 0) => Array.from({ length: n }, () => { const x = (r2() < 0.5 ? -1 : 1) * (min + r2() * (max - min)), z = -26 + r2() * 76; return { x, z, y: gy(x, z) - 0.04, ry: r2() * 6.28, s: s0 + r2() * (s1 - s0), rx: (r2() - 0.5) * tilt, rz: (r2() - 0.5) * tilt }; });
-    scatter(s, 'fern_02', L(110, 1.1, 11, 0.9, 1.7)); scatter(s, 'grass_medium_01', L(260, 0.9, 9, 1.0, 2.0), { shadow: false }); scatter(s, 'shrub_03', L(50, 1.6, 12, 1.2, 2.4));
-    scatter(s, 'rock_moss_set_01', L(18, 1.5, 12, 0.5, 2.2, 0.3), { fitSize: true }); scatter(s, 'tree_stump_01', L(6, 2, 9, 0.8, 1.2)); scatter(s, 'dead_tree_trunk', L(4, 2.5, 8, 1.2, 1.8)); scatter(s, 'dry_branches_medium_01', L(16, 1, 8, 0.8, 1.4)); }
+  s.add(new THREE.HemisphereLight(0x8090c0, 0x2a2014, 3.3)); const sun = new THREE.DirectionalLight(0xffa25a, 4.4); sun.position.set(-14, 9, -22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.far = 90; sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.04; s.add(sun, sun.target); s.userData.sun = sun;
+  const gg = new THREE.PlaneGeometry(240, 240, 160, 160); gg.rotateX(-Math.PI / 2); const gp = gg.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, gy(gp.getX(i), gp.getZ(i))); gg.computeVertexNormals();
+  const gm = mat(A.tex.forest_floor && A.tex.forest_floor.d ? 'forest_floor' : 'forest_leaves_02', 70, 70); const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; s.add(ground);
+  // sendero de tierra pisada por donde sube Dani, fundido con el suelo en los bordes
+  { const n = 120, pos = [], uv = [], colr = [], idx = [], xs = [-1.7, -0.9, 0.9, 1.7], al = [0, 0.85, 0.85, 0];
+    for (let i = 0; i <= n; i++) { const z = -50 + i * 1.1, wob = Math.sin(z * 0.21) * 0.25; for (let k = 0; k < 4; k++) { const x = xs[k] * (1 + 0.2 * Math.sin(z * 0.5 + k)) + wob; pos.push(x, gy(x, z) + 0.025, z); uv.push(xs[k] * 0.3, z * 0.3); colr.push(0.62, 0.52, 0.42, al[k]); } if (i < n) for (let k = 0; k < 3; k++) { const a = i * 4 + k; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); } }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); pg.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4)); pg.setIndex(idx); pg.computeVertexNormals();
+    const pm = new THREE.Mesh(pg, mat('gravel_floor_02', 1, 1, { transparent: true, vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pm.receiveShadow = true; s.add(pm); }
+  // árboles: tres coníferas distintas repetidas, más juntas cerca del sendero
+  { const rng = mulberry(7), bt = branchTex(), bark = mat('pine_bark', 2, 7), leafM = new THREE.MeshLambertMaterial({ map: bt, alphaTest: 0.42, side: THREE.DoubleSide, color: 0xd0dcc8 }), depthM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: bt, alphaTest: 0.42 });
+    const N = 150, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), tint = new THREE.Color();
+    for (let v = 0; v < 3; v++) { const G2 = pineGeo(rng), trunks = new THREE.InstancedMesh(G2.trunk, bark, N), leaves = new THREE.InstancedMesh(G2.leaf, leafM, N); leaves.customDepthMaterial = depthM;
+      for (let i = 0; i < N; i++) { const x = (rng() < 0.5 ? -1 : 1) * (3.1 + Math.pow(rng(), 1.7) * 72), z = -45 + rng() * 135, sc2 = 0.75 + rng() * 0.7; e.set((rng() - 0.5) * 0.07, rng() * 6.28, (rng() - 0.5) * 0.07); m.compose(new THREE.Vector3(x, gy(x, z) - 0.25, z), q.setFromEuler(e), new THREE.Vector3(sc2, sc2 * (0.9 + rng() * 0.25), sc2)); trunks.setMatrixAt(i, m); leaves.setMatrixAt(i, m); const k = 0.7 + rng() * 0.5; leaves.setColorAt(i, tint.setRGB(k * (0.9 + rng() * 0.2), k, k * (0.85 + rng() * 0.2))); }
+      trunks.castShadow = leaves.castShadow = true; trunks.receiveShadow = true; trunks.frustumCulled = leaves.frustumCulled = false; s.add(trunks, leaves); } }
+  // sotobosque escaneado (Poly Haven): helechos, hierba, arbustos, rocas con musgo, tocones y troncos caídos; espeso junto al sendero
+  { const r2 = mulberry(21);
+    const L = (n, min, max, s0, s1, tilt = 0) => Array.from({ length: n }, () => { const x = (r2() < 0.5 ? -1 : 1) * (min + Math.pow(r2(), 1.5) * (max - min)), z = -38 + r2() * 100; return { x, z, y: gy(x, z) - 0.04, ry: r2() * 6.28, s: s0 + r2() * (s1 - s0), rx: (r2() - 0.5) * tilt, rz: (r2() - 0.5) * tilt }; });
+    scatter(s, 'fern_02', L(420, 1.5, 22, 0.9, 1.9)); scatter(s, 'grass_medium_01', L(1100, 1.2, 18, 1.0, 2.2), { shadow: false }); scatter(s, 'shrub_03', L(190, 2.2, 26, 1.2, 2.8));
+    scatter(s, 'rock_moss_set_01', L(46, 1.9, 24, 0.5, 2.4, 0.3), { fitSize: true }); scatter(s, 'tree_stump_01', L(14, 2.4, 16, 0.8, 1.3)); scatter(s, 'dead_tree_trunk', L(10, 3, 16, 1.2, 1.9)); scatter(s, 'dry_branches_medium_01', L(60, 1.2, 14, 0.8, 1.5)); }
+  // rayos de sol entre los troncos y polvo en suspensión
+  { const r3 = mulberry(5), rt = canvasTex(64, 256, (g, w, h) => { for (let i = 0; i < 9; i++) { const x = r3() * w, wd = 3 + r3() * 12, gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.25, 'rgba(255,255,255,' + (0.25 + r3() * 0.5) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x, 0, wd, h); } g.globalCompositeOperation = 'destination-in'; const e2 = g.createLinearGradient(0, 0, w, 0); e2.addColorStop(0, 'rgba(0,0,0,0)'); e2.addColorStop(0.5, 'rgba(0,0,0,1)'); e2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = e2; g.fillRect(0, 0, w, h); });
+    const rm = new THREE.MeshBasicMaterial({ map: rt, color: 0xffb070, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), dir = new THREE.Vector3(-14, 9, -22).normalize(), q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), q1 = new THREE.Quaternion();
+    for (let i = 0; i < 14; i++) { const ray = new THREE.Mesh(new THREE.PlaneGeometry(1.2 + r3() * 2, 26), rm); ray.quaternion.copy(q0).multiply(q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (r3() - 0.5) * 1.2)); const x = (r3() < 0.5 ? -1 : 1) * (4 + r3() * 12), z = -30 + r3() * 80; ray.position.set(x, 0, z).addScaledVector(dir, 9); s.add(ray); }
+    const n = 900, dp = new Float32Array(n * 3); for (let i = 0; i < n; i++) { dp[i * 3] = (r3() - 0.5) * 16; dp[i * 3 + 1] = 0.2 + r3() * 3.2; dp[i * 3 + 2] = -22 + r3() * 75; } const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+    const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffc890, size: 0.03, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); dust.frustumCulled = false; s.add(dust); s.userData.dust = dust; }
   const fill = new THREE.PointLight(0xdfe6f2, 3.0, 3.5, 1.5); s.add(fill); s.userData.fill = fill; return s;
 }
 
@@ -60,12 +96,12 @@ export function setupCutscenes(G) {
   G.intro = async () => {
     G.state = 'intro'; G.skip = false; $('skip').classList.remove('hide'); const P = G.player, F = buildForest(); G.post.setScene(F); G.post.bloom.strength = 0.25; G.post.u.uFade.value = 1;
     av.g.position.set(0, 0, 0); av.g.rotation.y = 0; G.selfieStart(F, false, 0); phoneUI(true, 'EN DIRECTO', '👁 1.248<br>RASTRO OCULTO'); const stopAmb = AU.forestAmbience(); AU.setReverb(0.12);
-    const walk = (dt, time) => { av.g.position.z += dt * 0.85; F.userData.fill.position.copy(cam.position); F.userData.sun.target.position.copy(av.g.position); F.userData.sun.position.set(av.g.position.x - 14, 7, av.g.position.z - 22); }; G.updaters.add(walk);
+    const walk = (dt, time) => { av.g.position.z += dt * 0.85; F.userData.fill.position.copy(cam.position); F.userData.sun.target.position.copy(av.g.position); F.userData.sun.position.set(av.g.position.x - 14, 9, av.g.position.z - 22); F.userData.dust.position.y = Math.sin(time * 0.3) * 0.15; if (rig.third) rig.third.z += dt * 0.5; }; G.updaters.add(walk);
     const chats = [['lobo_77', 'primeroooo'], ['MartaExplora', 'ese bosque da mal rollo'], ['xX_Kevin_Xx', 'sube el brillo bro'], ['anita.trek', '¿y si te sale un oso?'], ['ElTioDelMonte', 'por ahí no sube nadie'], ['paula_vlc', 'detrás de ti jajaja'], ['lobo_77', 'se va a caer fijo'], ['MartaExplora', 'en serio, vuelve'], ['Rastreador404', 'LIKE si pasa la noche'], ['ElTioDelMonte', 'el suelo ahí está hueco']]; let ci = 0; const chatInt = setInterval(() => { if (ci < chats.length && G.state === 'intro') chat(...chats[ci++]); }, 3300);
     // plano general: Dani sube andando por el bosque antes de ponerse a grabar
     av.walk = 1;
-    if (!G.skip) { rig.third = new THREE.Vector3(2.3, 0.95, 5.2); av.g.rotation.y = -BODY_YAW; av.headYaw = BODY_YAW * 0.85; G.post.u.uSelfie.value = 0; $('phone').classList.add('hide'); cam.fov = 48; cam.updateProjectionMatrix();
-      await fade(0, 1.5); await tween(4.6, () => { }); await fade(1, 0.5); rig.third = null; av.g.rotation.y = 0; av.headYaw = 0; G.post.u.uSelfie.value = 1; $('phone').classList.remove('hide'); cam.fov = 68; cam.updateProjectionMatrix(); }
+    if (!G.skip) { rig.third = new THREE.Vector3(2.1, 1.05, 5.4); F.userData.fill.distance = 11; F.userData.fill.intensity = 16; av.g.rotation.y = -BODY_YAW; av.headYaw = BODY_YAW * 0.85; G.post.u.uSelfie.value = 0; $('phone').classList.add('hide'); cam.fov = 48; cam.updateProjectionMatrix();
+      await fade(0, 1.5); await tween(4.6, () => { }); await fade(1, 0.5); rig.third = null; F.userData.fill.distance = 3.5; F.userData.fill.intensity = 3; av.g.rotation.y = 0; av.headYaw = 0; G.post.u.uSelfie.value = 1; $('phone').classList.remove('hide'); cam.fov = 68; cam.updateProjectionMatrix(); }
     await fade(0, G.skip ? 2 : 0.6); av.wave = 1;
     await G.say('¡Muy buenas, rastreadores! Aquí Dani, y esto es… RASTRO OCULTO.'); av.wave = 0;
     await G.say('Estamos en los montes Apalaches, Virginia Occidental. Cientos de personas desaparecidas en estos bosques. Sin rastro. Sin explicación.');
@@ -86,14 +122,14 @@ export function setupCutscenes(G) {
     if (!G.skip) {
       $('subs').style.opacity = 1; $('subs').innerHTML = '<i>(tos)</i>'; AU.play('cough'); await wait(1600);
       await G.say('Ay… ay, ay, ay. Estoy… estoy entero. Creo.', { whisper: true });
-      await G.say('No veo nada. Nada de nada. Espera… el móvil graba en infrarrojos.', { whisper: true });
+      await G.say('No veo nada. Nada de nada. Espera… la cámara delantera del móvil tiene infrarrojos. Solo esa. Y la pantalla, apagada, que la luz me delata: os grabo sin ver lo que sale.', { whisper: true });
       AU.play('beep'); const g1 = ghost(27.6, 97.6, 1.3), g2 = ghost(28.6, 104.0, 1.9); g1.hunch = 0.9; g2.hunch = 0.7;
       G.selfieStart(G.scene, true, Math.PI / 2); phoneUI(true, 'REC · IR', 'SIN COBERTURA<br>🔋 65%'); av.fear = 1; G.post.u.uGlitch.value = 1; await fade(0, 0.4); G.post.u.uGlitch.value = 0;
       await G.say('Vale. Vale, vale, vale. He caído por lo menos quince metros. El agujero está ahí arriba.', { whisper: true });
-      const creep = tween(7, (t) => { g1.g.position.x = 27.6 + t * 3.0; g1.g.position.z = 97.6 + t * 1.6; g1.setAnim('walk'); g1.tilt = Math.sin(t * 9) * 0.4; });
+      g1.setAnim('walk'); g2.setAnim('walk');
       await G.say('La cámara sigue grabando, eso es bueno. Si alguien llega a ver esto: estoy en la ladera norte de Hollow Creek, y—', { whisper: true });
       AU.play('click', { pos: g1.g.position, vol: 1 }); await wait(500); G.post.u.uGlitch.value = 0.6;
-      await G.say('…¿Habéis oído eso?', { whisper: true }); await creep; g1.setAnim('idle');
+      await G.say('…¿Habéis oído eso?', { whisper: true }); await tween(2.4, (t) => { g1.g.position.x = 27.6 + t * 3.0; g1.g.position.z = 97.6 + t * 1.6; }); g1.setAnim('idle');
       AU.play('tension'); await tween(0.5, t => av.look = t * 1.1); await wait(700); AU.play('sting', { vol: 0.8 }); AU.play('screech', { pos: g2.g.position, vol: 0.7 }); G.post.u.uGlitch.value = 1; P.shake = 0.8; await wait(450);
       G.post.u.uFade.value = 1; g1.remove(); g2.remove(); G.selfieEnd(); G.post.u.uGlitch.value = 0; await wait(1500);
     }
@@ -129,52 +165,52 @@ export function setupCutscenes(G) {
   // 1 · campamento: una cruza por detrás, se para a escuchar y sigue
   VL.camp = async ({ P, W, at, gh, put, whisper, facing }) => {
     await whisper('Vale, gente. Mirad esto. Un campamento de espeleólogos del 87. Nadie volvió a por sus cosas.');
-    const g = gh(7.5, -5.5, facing - Math.PI / 2); const cross = tween(10, t => { const s = -5.5 + 11 * t, stop = t > 0.46 && t < 0.7; put(g, 7.5 - Math.sin(t * Math.PI) * 1.8, s); g.setAnim(stop ? 'idle' : 'walk'); g.tilt = stop ? 0.5 : 0; g.g.rotation.y = stop ? facing : facing - Math.PI / 2; g.look = 0; });
+    const g = gh(7, -3.2, facing - Math.PI / 2); g.setAnim('walk');
     await whisper('El diario habla de unas criaturas ciegas que cazan por el oído. Blancas. Rápidas.'); if (!G.skip) AU.play('click', { pos: g.g.position });
-    await whisper('…Ya. Seguro que es una leyenda local para asustar a los novatos.'); await cross;
-    await whisper('Voy a seguir. Tiene que haber otra salida.');
+    await whisper('…Ya. Seguro que es una leyenda local para asustar a los novatos.');
+    await whisper('Voy a seguir. Tiene que haber otra salida.', { hold: 0 });
+    // solo al final: cruza por detrás, se yergue a escuchar un momento y el vídeo se corta
+    if (!G.skip) { await tween(3.2, t => { put(g, 7 - Math.sin(t * Math.PI) * 1.6, -3.2 + 4.2 * t); }); g.setAnim('idle'); g.g.rotation.y = facing; g.tilt = 0.5; AU.play('alert', { pos: g.g.position }); G.post.u.uGlitch.value = 0.4; await wait(1500); }
   };
 
   // 2 · tras el desprendimiento: avanzan cuando habla, se quedan quietas cuando calla
   VL.rock = async ({ P, gh, put, whisper, facing, L }) => {
     const a = gh(11.5, -0.9), b = gh(13, 1.1), c = gh(14, -2.2); b.hunch = 0.9; c.hunch = 0.7; let go = true;
-    const upd = (dt, time) => { const mv = go && av.talk > 0; for (const g of [a, b, c]) { const min = g === a ? 1.9 : g === b ? 2.7 : 3.6; if (mv && g.d > min) { put(g, Math.max(min, g.d - dt * 1.05)); g.setAnim('walk'); g.tilt = 0; } else { g.setAnim('idle'); g.tilt = Math.sin(time * 1.7 + g.s * 3) * 0.45; } } }; G.updaters.add(upd);
+const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1.9 : g === b ? 2.7 : 3.6; if (go && g.d > min) { put(g, Math.max(min, g.d - dt * 3.4)); g.setAnim('walk'); g.tilt = 0; } else { g.setAnim('idle'); g.tilt = Math.sin(time * 1.7 + g.s * 3) * 0.45; } } }; go = false; G.updaters.add(upd);
     await whisper('Un desprendimiento. Por donde he venido ya no se puede volver. Genial. Fantástico.');
     await wait(1100);
     await whisper('A ver, calma. Calma. Tengo agua, tengo luz, tengo batería en el móvil. Solo hay que encontrar otra salida y—');
     if (!G.skip) { AU.play('click', { pos: a.g.position, vol: 1 }); G.post.u.uGlitch.value = 0.5; await wait(1500); G.post.u.uGlitch.value = 0; }
-    av.fear = 1; await whisper('…Cada vez que hablo suenan más cerca.');
+    av.fear = 1; await whisper('…Ahí hay algo. Me están escuchando.');
     if (!G.skip) { AU.play('tension'); await wait(900); AU.play('click', { pos: b.g.position, p: 0.8 }); await wait(2600); }
     await whisper('(apenas un hilo de voz) Me callo. Me callo ya.', { hold: 0 });
-    if (!G.skip) { await tween(0.5, t => av.look = t * 0.9); AU.play('breath', { pos: a.g.position, vol: 1 }); await wait(2800); }
-    go = false; G.updaters.delete(upd);
-    // sin ruido pierden el interés: se dan la vuelta
-    if (!G.skip) await tween(3.2, (t, dt) => { for (const g of [a, b, c]) { g.g.rotation.y = facing + Math.PI * Math.min(1, t * 3); g.tilt = 0; if (t > 0.3) { put(g, g.d + dt * 1.3); g.setAnim('walk'); } } });
+    // solo al final: se le echan encima de golpe y se quedan escuchando a su espalda
+    if (!G.skip) { go = true; await wait(3000); AU.play('breath', { pos: a.g.position, vol: 1 }); await tween(0.5, t => av.look = t * 0.9); G.post.u.uGlitch.value = 0.5; await wait(1300); }
+    G.updaters.delete(upd);
   };
 
   // 3 · galería inundada: una emerge del agua a su espalda y vuelve a hundirse
   VL.water = async ({ P, W, gh, put, whisper, facing }) => {
     const g = gh(4.2, 0.7); const [gx, gz] = [g.g.position.x, g.g.position.z], wet = W.inWater(gx, gz); g.dy = wet ? -1.75 : 0; g.hunch = 1.1; put(g, g.d); if (!wet) { g.s = -4.5; put(g, 6.5); }
     await whisper('El guardabosques llegó hasta aquí. Tenía la llave de una casa. ¿Qué casa? Estamos a quince metros bajo tierra.');
-    const rise = wet ? tween(6, t => { g.dy = -1.75 + 1.75 * Math.min(1, t * 1.15); g.hunch = 1.1 - 0.7 * t; put(g, g.d); }) : tween(7, t => { put(g, 6.5 - 2.3 * t, -4.5 + 5.3 * t); g.setAnim(t < 0.95 ? 'walk' : 'idle'); g.g.rotation.y = facing - 0.9; });
-    if (!G.skip) AU.play('splash', { pos: g.g.position, vol: 0.5 });
+    g.setAnim('walk'); if (!wet) g.g.rotation.y = facing - 0.9;
     await whisper('Y fijaos en el agua. Está quieta. Negra. No se ve el fondo. Cualquier cosa podría estar ahí metida y—');
-    await rise; g.setAnim('idle'); if (!G.skip) { AU.play('drip', { pos: g.g.position, vol: 1 }); g.tilt = 0.55; await wait(700); AU.play('click', { pos: g.g.position, vol: 1 }); G.post.u.uGlitch.value = 0.5; av.fear = 1; await wait(1300); G.post.u.uGlitch.value = 0; }
+    if (!G.skip) { AU.play('drip', { pos: g.g.position, vol: 1 }); await wait(900); }
     await whisper('…¿Eso ha sido una gota?');
-    if (!G.skip) { await tween(0.6, t => av.look = t); if (wet) await tween(1.4, t => { g.dy = -1.75 * t; put(g, g.d); }); else await tween(1.4, t => { put(g, g.d + t * 3); }); g.g.visible = false; AU.play('splash', { pos: g.g.position, vol: 0.35 }); await wait(500); await tween(0.4, t => av.look = 1 - t); }
-    await whisper('Nada. No hay nada. Estoy hablando solo. Sigo.');
+    await whisper('Nada. No hay nada. Estoy hablando solo. Sigo.', { hold: 0 });
+    // solo al final: sale del agua a su espalda
+    if (!G.skip) { AU.play('splash', { pos: g.g.position, vol: 0.5 }); if (wet) await tween(2.2, t => { g.dy = -1.75 + 1.75 * t; g.hunch = 1.1 - 0.7 * t; put(g, g.d); }); else await tween(2.2, t => { put(g, 6.5 - 2.3 * t, -4.5 + 5.3 * t); }); g.setAnim('idle'); g.tilt = 0.55; AU.play('click', { pos: g.g.position, vol: 1 }); G.post.u.uGlitch.value = 0.5; av.fear = 1; await wait(1500); }
   };
 
   // 4 · el nido: lo que parecía una roca levanta la cabeza
   VL.nest = async ({ P, gh, put, whisper, facing }) => {
     const g = gh(2.7, 0.75); g.hunch = 1.1; g.squat = g.sq = 1; g.g.rotation.y = facing + 0.5; const far = gh(8, -2.5); far.hunch = 1.1; far.squat = far.sq = 1;
     await whisper('(muy bajito) No os lo vais a creer. Están dormidos. Hay… cuatro, cinco. Acurrucados entre huesos, como perros.');
-    const rise = tween(6.5, t => { g.hunch = 1.1 - 0.75 * t; g.squat = 1 - t; g.g.rotation.y = facing + 0.5 * (1 - t); g.tilt = Math.sin(t * 7) * 0.35; });
     await whisper('La piel es blanca, casi transparente. Y la cara… no tienen ojos. No les hacen falta.');
-    await rise; if (!G.skip) { AU.play('sniff', { pos: g.g.position, vol: 1 }); av.fear = 1; await wait(900); }
-    const reach = tween(3.2, t => { g.reach = t * 1.15; put(g, 2.7 - t * 1.25); });
-    await whisper('Voy a pasar sin respirar. Si alguno se despierta, este vídeo va a ser muy cor—', { hold: 0 }); await reach;
-    if (!G.skip) { AU.hush(); AU.play('click', { pos: g.g.position, vol: 1, p: 1.3 }); G.post.u.uGlitch.value = 0.8; await wait(2400); G.post.u.uGlitch.value = 0; await tween(2.2, t => { g.reach = 1.15 * (1 - t); g.hunch = 0.35 + 0.75 * t; g.squat = t; }); }
+    await whisper('Voy a pasar sin respirar. Si alguno se despierta, este vídeo va a ser muy cor—', { hold: 0 });
+    // solo al final: el que parecía una roca se levanta y alarga el brazo
+    if (!G.skip) { AU.hush(); AU.play('sniff', { pos: g.g.position, vol: 1 }); av.fear = 1; await tween(1.7, t => { g.hunch = 1.1 - 0.75 * t; g.squat = 1 - t; g.g.rotation.y = facing + 0.5 * (1 - t); g.tilt = Math.sin(t * 7) * 0.35; });
+      await tween(1.3, t => { g.reach = t * 1.15; put(g, 2.7 - t * 1.25); }); AU.play('click', { pos: g.g.position, vol: 1, p: 1.3 }); G.post.u.uGlitch.value = 0.8; await wait(1300); }
   };
 
   // 5 · salón de la casa: entra por la puerta, se acerca y se abalanza
@@ -182,9 +218,9 @@ export function setupCutscenes(G) {
     const { P, gh, put, whisper, facing, bx, bz } = c;
     await whisper('Una casa. Hay una CASA aquí abajo. Con su sofá, su tele y sus fotos de familia.');
     const g = gh(5, 0.5); g.hunch = 0.3; const d0 = g.d; if (!G.skip) AU.play('door', { pos: g.g.position, vol: 0.6 });
-    const creep = tween(9, t => { put(g, d0 + (0.8 - d0) * t, 0.5 - 0.25 * t); g.setAnim(t < 0.97 ? 'walk' : 'idle'); g.tilt = Math.sin(t * 12) * 0.3; });
+    g.setAnim('walk');
     await whisper('Esto ya no tiene ninguna gracia. Alguien vivía aquí. Alguien cuidaba de… de lo que sea que hay fuera.'); av.fear = 1;
-    await whisper('Si salgo de esta, os juro que—', { hold: 0 }); await creep; AU.hush();
+    await whisper('Si salgo de esta, os juro que—', { hold: 0 }); if (!G.skip) await tween(1.9, t => { put(g, d0 + (0.8 - d0) * t, 0.5 - 0.25 * t); }); AU.hush();
     if (G.skip) return; scare(g, P); await wait(650); const gp = g.g.position.clone();
     c.end = () => { let ex = P.pos.x + bx * 2.1, ez = P.pos.z + bz * 2.1; if (G.world.blocked(ex, ez)) { ex = P.pos.x + bx * 1.5; ez = P.pos.z + bz * 1.5; } const e = G.enemies.spawn('e_house_' + Date.now(), ex, ez, { rot: facing }); e.state = 'listen'; e.t = 8; e.noTouch = 4; P.yaw = c.back + Math.PI; P.pitch = 0; G.onHeard(); G.toast('NO TE MUEVAS. NO HAGAS RUIDO.'); };
   };
@@ -193,23 +229,26 @@ export function setupCutscenes(G) {
   VL.lab = async ({ P, W, gh, put, whisper, facing }) => {
     const sp = G.enemies.list.find(e => e.id === 'specimen' && e.state === 'sleep'); let g = null, restore = null; const reds = W.sources.filter(s => s.on && s.color.r > 0.9 && s.color.g < 0.2); reds.forEach(s => s.on = false);
     await whisper('Lo tengo todo. Los informes, las fotos, las fechas. Todo grabado.');
-    if (sp) { const r0 = sp.C.g.rotation.y, tr = Math.atan2(P.pos.x - sp.pos.x, P.pos.z - sp.pos.z); tween(5, t => { sp.C.hunch = 1.1 - 0.7 * t; sp.C.squat = 1 - t; sp.C.g.rotation.y = r0 + (tr - r0) * t; sp.C.tilt = Math.sin(t * 8) * 0.4; sp.C.reach = Math.max(0, t - 0.5) * 2.2; }).then(() => { }); if (!G.skip) AU.play('click', { pos: sp.pos });
+    let move = async () => { };
+    if (sp) { const r0 = sp.C.g.rotation.y, tr = Math.atan2(P.pos.x - sp.pos.x, P.pos.z - sp.pos.z); move = () => tween(1.8, t => { sp.C.hunch = 1.1 - 0.7 * t; sp.C.squat = 1 - t; sp.C.g.rotation.y = r0 + (tr - r0) * t; sp.C.tilt = Math.sin(t * 8) * 0.4; sp.C.reach = Math.max(0, t - 0.5) * 2.2; });
       restore = () => { sp.C.hunch = 1.1; sp.C.squat = 1; sp.C.g.rotation.y = r0; sp.C.tilt = 0; sp.C.reach = 0; }; }
-    else { g = gh(6, -3, facing); tween(6, t => { put(g, 6 - 3.2 * t, -3 + 2.6 * t); g.setAnim(t < 0.96 ? 'walk' : 'idle'); }); }
+    else { g = gh(6, -3, facing); g.setAnim('walk'); move = () => tween(1.8, t => { put(g, 6 - 3.2 * t, -3 + 2.6 * t); }); }
     await whisper('Y eso de ahí detrás… eso de la celda sigue vivo. Lleva años ahí. Me está escuchando ahora mismo.');
-    if (!G.skip) { AU.play('bang', { pos: (sp ? sp.pos : g.g.position) }); P.shake = 0.6; G.post.u.uGlitch.value = 0.8; av.fear = 1; await wait(500); G.post.u.uGlitch.value = 0; }
-    await whisper('Me voy. Me voy ya.'); if (sp && sp.state === 'sleep') restore(); reds.forEach(s => s.on = true);
+    await whisper('Me voy. Me voy ya.', { hold: 0 });
+    // solo al final: se lanza contra los barrotes
+    if (!G.skip) { AU.play('click', { pos: (sp ? sp.pos : g.g.position) }); await move(); AU.play('bang', { pos: (sp ? sp.pos : g.g.position) }); P.shake = 0.6; G.post.u.uGlitch.value = 0.8; av.fear = 1; await wait(900); G.post.u.uGlitch.value = 0; }
+    if (sp && sp.state === 'sleep') restore(); reds.forEach(s => s.on = true);
   };
 
   // 7 · montacargas: despedida, y el túnel se llena de ojos
   VL.mine = async ({ P, gh, put, whisper, facing }) => {
     await whisper('Si este vídeo llega arriba, es que lo he conseguido. Y si no… que alguien se lo enseñe a mi madre. Sin los tacos.');
     const pack = []; for (let i = 0; i < 6; i++) { const g = gh(10.5 + (i % 3) * 1.6, (i - 2.5) * 1.15); g.hunch = 0.4 + (i % 3) * 0.3; g.d0 = g.d; pack.push(g); }
-    const come = tween(12, t => { for (const g of pack) { const stop = t > 0.98; put(g, g.d0 - (g.d0 - 3.4 - (g.d0 - 10.5) * 0.9) * t); g.setAnim(stop ? 'idle' : 'walk'); } });
+    for (const g of pack) g.setAnim('walk');
     await whisper('Me llamo Daniel Ortega. Esto es Hollow Creek. Todo lo que habéis visto es real: la casa, las notas, ellos.');
     if (!G.skip) AU.play('farclick', { pos: pack[0].g.position, vol: 1 });
     await whisper('Y están muy cerca, ¿verdad? Lo noto en vuestros comentarios. Ah, no. Que no hay cobertura.'); av.fear = 1;
-    await come; if (!G.skip) { for (const g of pack) g.tilt = 0.5; AU.play('click', { pos: pack[2].g.position, vol: 1 }); await wait(500); AU.play('click', { pos: pack[4].g.position, vol: 1, p: 0.8 }); AU.play('tension'); await tween(0.5, t => av.look = t); await wait(1600); }
+    if (!G.skip) { await tween(3.2, t => { for (const g of pack) put(g, g.d0 - (g.d0 - 3.4 - (g.d0 - 10.5) * 0.9) * t); }); for (const g of pack) { g.setAnim('idle'); g.tilt = 0.5; } AU.play('click', { pos: pack[2].g.position, vol: 1 }); await wait(500); AU.play('click', { pos: pack[4].g.position, vol: 1, p: 0.8 }); AU.play('tension'); await tween(0.5, t => av.look = t); await wait(1600); }
     await whisper('(sin voz) …Están todos.', { hold: 0 });
     if (!G.skip) { scare(pack[1], P); await wait(500); }
   };

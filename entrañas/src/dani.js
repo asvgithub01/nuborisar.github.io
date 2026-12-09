@@ -68,7 +68,7 @@ export function buildDani(buf, tex) {
     const yb = yB(x), s = 1 - sm(yb - 0.0018, yb + 0.0006, y), m = 1 - sm(0.029, 0.04, ax), sg = 1 - sm(1.655, 1.7, y), lat = 1 - sm(0.04, 0.08, ax) * sm(1.64, 1.69, y);
     const wj = (m * s + (1 - m) * sg * lat) * sm(0, 0.055, z) * sm(1.615, 1.64, y + 0.2 * z);
     if (wj > 0) { const a = 0.2 * wj, dy = y - 1.722, dz = z - 0.015; M.jaw[i * 3 + 1] = dy * Math.cos(a) - dz * Math.sin(a) - dy; M.jaw[i * 3 + 2] = dy * Math.sin(a) + dz * Math.cos(a) - dz; }
-    mouth[i * 2] = s; mouth[i * 2 + 1] = m * sm(0.05, 0.08, z);
+    mouth[i * 2] = s; mouth[i * 2 + 1] = (1 - sm(0.038, 0.047, ax)) * sm(0.025, 0.045, z);   // la sombra llega hasta las comisuras, que quedan más atrás
     // --- labios cerrados: la franja de dientes se aplasta en una línea y los labios la tapan
     const m2 = (1 - sm(0.035, 0.043, ax)) * sm(0.03, 0.07, z); if (m2 > 0) { const ym = yb + (YT - yb) * 0.3; let d = 0, f = 0;
       if (y > YT) d = (ym - YT) * Math.exp(-(y - YT) / 0.01); else if (y < yb) d = (ym - yb) * Math.exp(-(yb - y) / 0.01); else { d = ym - y; f = 1; }
@@ -102,6 +102,8 @@ export function buildDani(buf, tex) {
   // palo de selfie: sale del puño que agarra la correa y llega hasta la cámara
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 1, 8).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.5, metalness: 0.4 })); stick.frustumCulled = false; stick.visible = false;
   const g = new THREE.Group(); g.add(mesh); mesh.scale.setScalar(SCALE); g.add(stick);
+  // tapas de camisa bajo los puños: al separar la mano de la correa queda un hueco por el que se veía la mochila
+  { const pm = new THREE.MeshStandardMaterial({ color: 0xaeb2ba, roughness: 1 }); pm.onBeforeRender = () => pm.color.setRGB(0.68, 0.7, 0.73).multiplyScalar(material.color.r); for (const h of HANDS) { const dx = h[0] - J.chest[0], dz = h[2] - J.chest[2], l = Math.hypot(dx, dz), k = 0.1 / l, p = new THREE.Mesh(new THREE.SphereGeometry(0.057, 12, 10), pm); p.scale.set(1, 1.3, 1); p.position.set(h[0] - dx * k - J.chest[0], h[1] - 0.01 - J.chest[1], h[2] - dz * k - J.chest[2]); B.chest.add(p); } }
   const I = mesh.morphTargetInfluences, D = mesh.morphTargetDictionary, av = { g, mesh, bones: B, talk: 0, look: 0, fear: 0, camYaw: 0, mood: 0, walk: 0, wave: 0, reach: null, headYaw: 0 };
   let blinkT = 2, blink = 0; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   // brazo con dos huesos hacia un punto (coordenadas del modelo): el codo cae hacia abajo y hacia fuera
@@ -136,7 +138,7 @@ export function buildDani(buf, tex) {
       else if (L === 'R' && av.talk > 0 && av.mood < 0.4 && Math.sin(time * 0.9 + 1) > -0.2) { on = 1; A.goal.copy(A.Wr).addScaledVector(brv, A.out * (0.1 + 0.05 * Math.sin(time * 2.3))).addScaledVector(bfv, 0.13); A.goal.y += 0.03 + 0.06 * Math.sin(time * 3.1); }
       A.w += (on - A.w) * Math.min(1, dt * 5); armIK(A, dt); }
     const br = Math.sin(time * (1.6 + av.fear * 2.5)); av.mood += (Math.max(av.fear, av.base || 0) - av.mood) * Math.min(1, dt * 3);
-    chest.rotation.set(av.mood * 0.06 + br * 0.012, Math.sin(time * 0.7) * 0.03, 0);
+    chest.rotation.set(av.mood * 0.06 + br * 0.012 + 0.05 * av.walk, Math.sin(time * 0.7) * 0.03 - Math.sin(ph) * 0.11 * av.walk, -Math.cos(ph) * 0.03 * av.walk);
     head.rotation.set(Math.sin(time * 2.1) * 0.035 + av.talk * Math.sin(time * 9) * 0.03 + av.fear * Math.sin(time * 31) * 0.008 + av.mood * 0.04, THREE.MathUtils.clamp(Math.sin(time * 1.3) * 0.07 + av.look * 0.85 + av.camYaw + av.headYaw, -1.05, 1.05), Math.sin(time * 0.9) * 0.03);
     blinkT -= dt; if (blinkT < 0) { blinkT = (av.fear ? 1.2 : 2.4) + Math.random() * 2.6; blink = 0.16; } blink = Math.max(0, blink - dt);
     const jaw = av.talk * (0.12 + 0.5 * Math.abs(Math.sin(time * 13) * Math.sin(time * 7.3))) + av.mood * 0.12;
@@ -147,6 +149,6 @@ export function buildDani(buf, tex) {
   av.stick = (cam) => { if (!cam) { stick.visible = false; av.reach = null; return; } stick.visible = true; g.updateMatrixWorld(true);
     v1.copy(cam.position); mesh.worldToLocal(v1); const L = v1.dot(brv) > ARM.R.S.dot(brv) * 0.2 + ARM.L.S.dot(brv) * 0.8 ? 'R' : 'L', A = ARM[L];
     v2.copy(v1).sub(A.S); v2.y -= 0.62; v2.normalize().multiplyScalar((A.a + A.b) * 0.86).add(A.S); av.reach = { side: L, target: v2.clone() };
-    A.hand.getWorldPosition(v1); g.worldToLocal(v1); v2.set(0, -0.13, 0.03).applyQuaternion(cam.quaternion).add(cam.position); g.worldToLocal(v2); stick.position.copy(v1); v2.sub(v1); stick.scale.set(1, v2.length(), 1); stick.quaternion.setFromUnitVectors(up, v2.normalize()); };
+    A.hand.getWorldPosition(v1); const hx = v2.copy(v1).applyMatrix4(cam.matrixWorldInverse).x; g.worldToLocal(v1); v2.set(Math.sign(hx) * 0.2, -0.2, 0.03).applyQuaternion(cam.quaternion).add(cam.position); g.worldToLocal(v2); stick.position.copy(v1); v2.sub(v1); stick.scale.set(1, v2.length(), 1); stick.quaternion.setFromUnitVectors(up, v2.normalize()); };
   return av;
 }
