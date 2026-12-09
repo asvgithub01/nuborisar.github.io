@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeHand, POSES, fpsMesh, setGlow, glowOn } from './hands.js';
+import { makeHand, POSES, fpsMesh, flareMesh, setGlow, glowOn } from './hands.js';
 import { spawn, glowTex } from './assets.js';
 import { itemVisual } from './world.js';
 import { clamp, lerp } from './util.js';
@@ -46,12 +46,12 @@ export function makePlayer(G) {
   for (const k of ['lighter', 'pistola', 'spray', 'piedra']) glowOn(held[k]);
   { const up = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)));   // lo de arriba del objeto hacia el pulgar, su frente hacia los nudillos
     hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.copy(up); hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
-  { const b = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.6 })), cap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.03, 10), new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.6 })); cap.position.y = 0.125; b.add(body, cap);
-    held.bengala = hold(HR, glowOn(b), [-0.03, 0.062, -0.026]); held.bengala.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1))); }   // provisional hasta tener el modelo
+  // bengala: modelo del usuario, con la punta (su -z) saliendo por el lado del pulgar
+  { const b = new THREE.Group(), fm = flareMesh(false); fm.position.z = -0.03; b.add(fm); held.bengala = hold(HR, glowOn(b), [-0.03, 0.062, -0.026]); held.bengala.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))); }
   // bengalas encendidas: tres luces fijas en la escena (apagadas) para no recompilar materiales al lanzar una
   P.flares = []; const flarePool = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff3018, 0, 20, 1.5); l.position.set(0, -50, 0); G.scene.add(l); return l; });
   const flareMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.2, 0.5) }), flareGlow = new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(5, 0.9, 0.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  P.throwFlare = (from, v) => { const m = new THREE.Group(), st = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.24, 8), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.6 })), tip = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), flareMat), gl = new THREE.Sprite(flareGlow); st.rotation.z = Math.PI / 2; tip.position.x = 0.13; gl.position.x = 0.13; gl.scale.setScalar(0.5); m.add(st, tip, gl); m.position.copy(from); G.scene.add(m);
+  P.throwFlare = (from, v) => { const m = new THREE.Group(), st = flareMesh(true), tip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), flareMat), gl = new THREE.Sprite(flareGlow); st.rotation.y = -Math.PI / 2; st.position.set(-0.05, 0.02, 0); tip.position.x = 0.15; gl.position.x = 0.15; gl.scale.setScalar(0.5); m.add(st, tip, gl); m.position.copy(from); G.scene.add(m);
     if (P.flares.length >= flarePool.length) { const o = P.flares.shift(); G.scene.remove(o.m); o.l.intensity = 0; } const l = flarePool.find(q => !P.flares.some(f => f.l === q)); const f = { m, l, t: 60, hiss: 2, fly: true }; P.flares.push(f); P.proj.push({ m, v, flare: f }); };
   P.held = held;
   // dónde va cada mano en la vista: p = muñeca, F = hacia dónde apunta el antebrazo, T = hacia dónde queda el lado del pulgar, dev = giro de la muñeca, pose = cómo cierra los dedos

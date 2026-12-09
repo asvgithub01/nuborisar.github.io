@@ -75,3 +75,14 @@ const J_T = new THREE.Vector3(J.t2[0] - J.t1[0], J.t2[1] - J.t1[1], J.t2[2] - J.
 // malla suelta de assets/fps (hacha, linterna) con su material
 export function fpsMesh(name) { const { pos, uv, idx, n } = parseMesh(A.fps[name]), t = A.fps[name + 'Tex'], geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
   return new THREE.Mesh(geo, lit(new THREE.MeshStandardMaterial({ map: t.d, normalMap: t.n, roughnessMap: t.r, roughness: 1, metalness: 0.2 }))); }
+
+// Bengala (modelo del usuario): cuerpo, punta y frente de la punta, las tres piezas con la misma textura. Va a lo largo de z con la punta en -z (z = -0.197).
+// Encendida, la punta brilla en rojo.
+let flareGeo, flareBody, flareTip, flareFront; const FLARE_TIP = -0.197;
+export function flareMesh(on) {
+  flareGeo = flareGeo || [0, 1, 2].map((i) => { const { pos, uv, idx } = parseMesh(A.fps['beng' + i]), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); return g; });
+  const t = A.fps.bengTex, base = () => new THREE.MeshStandardMaterial({ map: t.d, normalMap: t.n, roughnessMap: t.r, roughness: 1, metalness: 0, side: THREE.DoubleSide }); flareBody = flareBody || base();
+  if (on && !flareTip) { flareTip = base(); flareTip.emissive.setRGB(1, 0.017, 0.005); flareTip.emissiveIntensity = 3; flareFront = base(); flareFront.emissive.setRGB(1, 0.15, 0.035); flareFront.emissiveIntensity = 5; }
+  const g = new THREE.Group(), tip = on ? flareTip : flareBody, front = on ? flareFront : flareBody;
+  g.add(new THREE.Mesh(flareGeo[0], flareBody), new THREE.Mesh(flareGeo[1], tip), new THREE.Mesh(flareGeo[2], front)); g.userData.tip = FLARE_TIP; return g;
+}

@@ -4,6 +4,9 @@ import { A, mat, spawn, boxUV, canvasTex, glowTex, parts, has } from './assets.j
 import { extraDecor } from './decor2.js';
 import { fbm, clamp, sat, mulberry } from './util.js';
 import { buildHouse } from './house.js';
+import { skull, bonePile } from './huesos.js';
+import { flareMesh } from './hands.js';
+export { skull, bonePile };
 
 export const CS = 0.5, OX = 10, OZ = 40, NX = 420, NZ = 240;
 export const N = {
@@ -223,8 +226,6 @@ export function buildWorld(scene) {
 // ---------- pequeños constructores ----------
 const stdc = (color, rough = 0.8, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra });
 const BONE = stdc(0xc9c0a8, 0.7), DARK = stdc(0x080808, 1);
-export function skull() { const g = new THREE.Group(); const c = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), BONE); c.scale.set(0.9, 1, 1.1); const j = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.1), BONE); j.position.set(0, -0.09, 0.05); g.add(c, j); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), DARK); e.position.set(0.04 * s, -0.01, 0.095); g.add(e); } g.traverse(o => o.castShadow = true); return g; }
-export function bonePile(W, x, z, n = 8, r = 1) { const g = new THREE.Group(); for (let i = 0; i < n; i++) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.018 + W.rng() * 0.012, 0.2 + W.rng() * 0.3, 3, 6), BONE); b.position.set((W.rng() - 0.5) * r * 2, 0.03 + W.rng() * 0.05, (W.rng() - 0.5) * r * 2); b.rotation.set(Math.PI / 2 + (W.rng() - 0.5) * 0.4, 0, W.rng() * 6.28); b.castShadow = true; g.add(b); } g.position.set(x, W.floorY(x, z), z); W.scene.add(g); return g; }
 // rocas escaneadas (Poly Haven) a la escala pedida; oscurecidas para casar con la cueva
 const ROCKS = ['moon_rock_02', 'moon_rock_03', 'rock_07', 'rock_09', 'moon_rock_01', 'rock_moss_set_01'];
 let rockParts = null;
@@ -272,7 +273,7 @@ export function itemVisual(item) {
   const g = new THREE.Group(), add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   switch (item) {
     case 'pilas': add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0xb87333, 0.35, { metalness: 0.7 }), -0.02, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0x222222, 0.4, { metalness: 0.5 }), 0.02, 0.014, 0.03, 0, Math.PI / 2 + 0.4); break;
-    case 'bengala': add(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), stdc(0xb01818, 0.6), 0, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 10), stdc(0xd8d0c0, 0.6), 0.11, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), stdc(0xb01818, 0.6), 0.01, 0.014, 0.04, 0, Math.PI / 2 + 0.3); break;
+    case 'bengala': { const f = flareMesh(false); f.position.set(0, 0.036, 0); f.rotation.y = 0.5; const f2 = flareMesh(false); f2.position.set(0.05, 0.036, 0.03); f2.rotation.y = 0.95; g.add(f, f2); g.traverse(o => o.castShadow = true); } break;
     case 'venda': add(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), stdc(0xe8e4d8, 0.95), 0, 0.035, 0, 0, Math.PI / 2); break;
     case 'tela': add(new THREE.BoxGeometry(0.28, 0.035, 0.2), stdc(0x6a5a4a, 1), 0, 0.02, 0); add(new THREE.BoxGeometry(0.22, 0.03, 0.18), stdc(0x7a6850, 1), 0.02, 0.05, 0.01, 0, 0.1); break;
     case 'cuerda': add(new THREE.TorusGeometry(0.13, 0.025, 8, 20), stdc(0xa89060, 1), 0, 0.03, 0, Math.PI / 2); add(new THREE.TorusGeometry(0.11, 0.025, 8, 20), stdc(0x9a8050, 1), 0.01, 0.07, 0, Math.PI / 2); break;
