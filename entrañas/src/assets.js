@@ -40,7 +40,7 @@ export async function loadAll(renderer, onProgress) {
   })());
   // excursionistas muertos (modelos del usuario, Meshy), reducidos con tools/glb-pack.mjs; se colocan y se varían en muertos.js
   jobs.push((async () => { const one = async (p) => { const [d, nr, r, buf] = await Promise.all([loadTex('assets/muertos/' + p + '_mat0_diff.jpg', true), loadTex('assets/muertos/' + p + '_mat0_nor.jpg'), loadTex('assets/muertos/' + p + '_mat0_rough.jpg'), fetch('assets/muertos/' + p + '_mesh0.bin').then(x => x.arrayBuffer())]); for (const q of [d, nr, r]) q.wrapS = q.wrapT = THREE.ClampToEdgeWrapping; return { buf, tex: { d, n: nr, r } }; };
-    const [arriba, lado] = await Promise.all([one('arriba'), one('lado')]); A.muertos = { arriba, lado }; tick(); })());
+    const [arriba, lado, colg_verde, colg_azul, colg_rojo] = await Promise.all(['arriba', 'lado', 'colg_verde', 'colg_azul', 'colg_rojo'].map(one)); A.muertos = { arriba, lado, colg_verde, colg_azul, colg_rojo }; tick(); })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
   jobs.push((async () => {
     const [d, nr, r, buf] = await Promise.all([loadTex('assets/dani/diff.jpg', true), loadTex('assets/dani/nor.jpg'), loadTex('assets/dani/rough.jpg'), fetch('assets/dani/mesh.bin').then(x => x.arrayBuffer())]);

@@ -26,3 +26,14 @@ export function deadHiker(rng) {
   const g = geo(k), mesh = new THREE.Mesh(g, m), s = 0.9 + rng() * 0.08, flip = rng() < 0.5 ? -1 : 1, hold = new THREE.Group();
   mesh.rotation.y = Math.PI / 2; mesh.scale.set(s, s, s * flip); mesh.position.set(0, -g.boundingBox.min.y * s - 0.012, g.boundingBox.min.x * s); mesh.castShadow = true; mesh.receiveShadow = true; hold.add(mesh); hold.userData.look = k; return hold;
 }
+
+// Excursionistas colgados del techo por los pies (tres modelos del usuario). El origen queda arriba, donde la cuerda se ata al techo;
+// len es el largo de la cuerda hasta los tobillos. Se devuelve también cuánto mide el cuerpo para saber a qué altura queda la cabeza.
+const HANG = ['colg_verde', 'colg_azul', 'colg_rojo']; let hc = 0, ropeMat;
+export function hangedHiker(rng, len) {
+  const k = HANG[hc++ % HANG.length], t = A.muertos[k].tex, m = mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ map: t.d, normalMap: t.n, roughnessMap: t.r, roughness: 1, metalness: 0 }));
+  const g = geo(k), s = 0.94 + rng() * 0.08, hold = new THREE.Group(), swing = new THREE.Group(), mesh = new THREE.Mesh(g, m), H = (g.boundingBox.max.y - g.boundingBox.min.y) * s;
+  mesh.scale.set(s * (rng() < 0.5 ? -1 : 1), s, s); mesh.position.y = -len - g.boundingBox.max.y * s + 0.06; mesh.castShadow = true; mesh.receiveShadow = true;
+  ropeMat = ropeMat || new THREE.MeshStandardMaterial({ color: 0x6b5a3c, roughness: 1 }); const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, len + 0.1, 6), ropeMat); rope.position.y = -(len + 0.1) / 2 + 0.1; rope.castShadow = true;
+  swing.add(rope, mesh); hold.add(swing); hold.userData = { swing, height: len + H, ph: rng() * 6.28 }; return hold;
+}
