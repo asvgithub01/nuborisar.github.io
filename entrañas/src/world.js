@@ -321,11 +321,13 @@ function buildDecor(W) {
   // --- D: bifurcación
   // excursionistas colgados por los pies: cerca de cada sitio se busca un punto con techo alto y apartado de la pared; la cabeza queda a la altura de la cara
   if (A.muertos && A.muertos.colg_verde) { const R = W.rng, list = [];
-    for (const [n, a0] of [[N.C, 1], [N.D, 4], [N.E, 2.5], [N.F, 0.6], [N.F, 3.6], [N.F2, 5], [N.H, 2], [N.K, 1.5]]) { let done = false;
+    const hang = (x, z) => { const cy = W.ceilY(x, z), h = cy - W.floorY(x, z), len = Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3)), g = hangedHiker(R, len);
+      g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; W.scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); list.push([x, z]);
+      const u = g.userData; W.anim.push((dt, t) => { u.swing.rotation.x = 0.035 * Math.sin((t || 0) * 0.9 + u.ph); u.swing.rotation.z = 0.025 * Math.sin((t || 0) * 0.63 + u.ph * 2); }); };
+    for (const [n, a0] of [[N.C, 1], [N.D, 4], [N.E, 2.5], [N.F, 0.6], [N.F, 3.6], [N.F2, 5], [N.K, 1.5]]) { let done = false;
       for (let r = 2; r < 8 && !done; r += 0.75) for (let k = 0; k < 10 && !done; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (W.inHouse(x, z) || W.dist(x, z) < 2 || W.inWater(x, z) || list.some(q => Math.hypot(q[0] - x, q[1] - z) < 5)) continue;
-        const cy = W.ceilY(x, z), h = cy - W.floorY(x, z); if (h < 3.3 || h > 9) continue; const len = Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3)), g = hangedHiker(R, len);
-        g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; W.scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); list.push([x, z]); done = true;
-        const u = g.userData; W.anim.push((dt, t) => { u.swing.rotation.x = 0.035 * Math.sin((t || 0) * 0.9 + u.ph); u.swing.rotation.z = 0.025 * Math.sin((t || 0) * 0.63 + u.ph * 2); }); } }
+        const h = W.ceilY(x, z) - W.floorY(x, z); if (h < 3.3 || h > 9) continue; hang(x, z); done = true; } }
+    hang(HOUSE.x0 - 6, HOUSE.z0 + 2.2);   // en la caverna de la casa, a un lado del camino a la puerta (techo alto: cuerda larga)
     W.hanged = list; }
   corpse(W, N.D.x + 1.5, N.D.z - 2.2, 2.2); addPickup(W, 'p_d_tela', 'tela', 1, N.D.x + 1.0, N.D.z - 1.4); rockPile(W, 'rk_d', N.D.x - 1.5, N.D.z + 2); addPickup(W, 'p_d_estaca', 'estaca', 1, N.D.x + 2.2, N.D.z + 1.6);
   W.zone('z_fork', N.D.x, N.D.z, 4);
