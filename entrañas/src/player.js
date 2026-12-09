@@ -46,11 +46,18 @@ export function makePlayer(G) {
   for (const k of ['lighter', 'pistola', 'spray', 'piedra']) glowOn(held[k]);
   { const up = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)));   // lo de arriba del objeto hacia el pulgar, su frente hacia los nudillos
     hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.copy(up); hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
+  { const b = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.6 })), cap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.03, 10), new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.6 })); cap.position.y = 0.125; b.add(body, cap);
+    held.bengala = hold(HR, glowOn(b), [-0.03, 0.062, -0.026]); held.bengala.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1))); }   // provisional hasta tener el modelo
+  // bengalas encendidas: tres luces fijas en la escena (apagadas) para no recompilar materiales al lanzar una
+  P.flares = []; const flarePool = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff3018, 0, 20, 1.5); l.position.set(0, -50, 0); G.scene.add(l); return l; });
+  const flareMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.2, 0.5) }), flareGlow = new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(5, 0.9, 0.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  P.throwFlare = (from, v) => { const m = new THREE.Group(), st = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.24, 8), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.6 })), tip = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), flareMat), gl = new THREE.Sprite(flareGlow); st.rotation.z = Math.PI / 2; tip.position.x = 0.13; gl.position.x = 0.13; gl.scale.setScalar(0.5); m.add(st, tip, gl); m.position.copy(from); G.scene.add(m);
+    if (P.flares.length >= flarePool.length) { const o = P.flares.shift(); G.scene.remove(o.m); o.l.intensity = 0; } const l = flarePool.find(q => !P.flares.some(f => f.l === q)); const f = { m, l, t: 60, hiss: 2, fly: true }; P.flares.push(f); P.proj.push({ m, v, flare: f }); };
   P.held = held;
   // dónde va cada mano en la vista: p = muñeca, F = hacia dónde apunta el antebrazo, T = hacia dónde queda el lado del pulgar, dev = giro de la muñeca, pose = cómo cierra los dedos
   const VIEW = { flash: { p: [-0.17, -0.2, -0.36], F: [0.8, 0.35, -0.45], T: [0.38, 0.35, -1], dev: -0.35, pose: 'linterna' }, lighter: { p: [-0.19, -0.2, -0.38], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: 0, pose: 'mango' },
     hacha: { p: [0.17, -0.27, -0.44], F: [-0.45, 0.45, -0.75], T: [0.1, 1, 0.15], dev: 0, pose: 'mango' }, pistola: { p: [0.17, -0.2, -0.4], F: [-0.25, 0.3, -0.93], T: [0, 1, 0.1], dev: 0.3, pose: 'culata' },
-    spray: { p: [0.19, -0.22, -0.4], F: [-0.3, 0.3, -0.9], T: [0.1, 1, 0.1], dev: 0.2, pose: 'bote' }, piedra: { p: [0.2, -0.22, -0.4], F: [-0.35, 0.45, -0.8], T: [0.3, 0.9, 0.2], dev: 0, pose: 'pinza' } }; P.handView = VIEW;
+    bengala: { p: [0.19, -0.24, -0.42], F: [-0.35, 0.45, -0.8], T: [0.1, 1, 0.1], dev: 0, pose: 'mango' }, spray: { p: [0.19, -0.22, -0.4], F: [-0.3, 0.3, -0.9], T: [0.1, 1, 0.1], dev: 0.2, pose: 'bote' }, piedra: { p: [0.2, -0.22, -0.4], F: [-0.35, 0.45, -0.8], T: [0.3, 0.9, 0.2], dev: 0, pose: 'pinza' } }; P.handView = VIEW;
   const hF = new THREE.Vector3(), hT = new THREE.Vector3(), hX = new THREE.Vector3(), hZ = new THREE.Vector3(), hM = new THREE.Matrix4(), hQ = new THREE.Quaternion(), hE = new THREE.Euler(), hP = new THREE.Vector3();
   // coloca la mano H según la vista c; rot = giro extra [x, y, z] alrededor del codo (golpes y retroceso)
   const place = (H, c, dt, rot) => { H.up = Math.min(1, H.up + dt * 5); const e = 1 - (1 - H.up) * (1 - H.up); H.pose(POSES[c.pose], H.was === c ? Math.min(1, dt * 14) : 1); H.was = c; H.bones.hand.rotation.z = c.dev;
@@ -58,9 +65,9 @@ export function makePlayer(G) {
     H.g.position.set(c.p[0], c.p[1] - (1 - e) * 0.3, c.p[2]).addScaledVector(hF, -0.205);
     if (rot) { hQ.setFromEuler(hE.set(rot[0], rot[1], rot[2])); hP.set(c.p[0] * 1.3, c.p[1] - 0.22, c.p[2] + 0.3); H.g.position.sub(hP).applyQuaternion(hQ).add(hP); H.g.quaternion.premultiply(hQ); } };
   P.placeHands = (dt) => { setGlow(P.glowDbg || (P.flashOn ? 0.2 : P.lighterOn ? 0.14 : 0.035)); const sw = Math.sin(P.swing * Math.PI), st = 1 - P.swing, sm = (x) => x * x * (3 - 2 * x), chop = P.swing <= 0 ? 0 : st < 0.22 ? 0.4 * Math.sin(st / 0.22 * 1.5708) : st < 0.5 ? 0.4 - 1.25 * sm((st - 0.22) / 0.28) : -0.85 * (1 - sm((st - 0.5) / 0.5)), lw = P.flashOn ? 'flash' : (P.lighterOn && !P.nv ? 'lighter' : null), rw = P.weapon;
-    held.flash.visible = lw === 'flash'; held.lighter.visible = lw === 'lighter'; for (const w of ['hacha', 'pistola', 'spray', 'piedra']) held[w].visible = rw === w;
+    held.flash.visible = lw === 'flash'; held.lighter.visible = lw === 'lighter'; for (const w of ['hacha', 'pistola', 'spray', 'piedra', 'bengala']) held[w].visible = rw === w;
     HL.g.visible = !!lw; if (lw) place(HL, VIEW[lw], dt); else HL.up = 0;
-    HR.g.visible = !!rw; if (rw) place(HR, VIEW[rw], dt, rw === 'hacha' ? [chop, -chop * 0.25, -chop * 0.2] : rw === 'pistola' ? [sw * 0.4, 0, 0] : rw === 'piedra' ? [-sw * 0.9, 0, 0] : rw === 'spray' ? [0, 0, 0] : null); else HR.up = 0; if (P.wasW !== rw) { P.wasW = rw; HR.up = 0; } };
+    HR.g.visible = !!rw; if (rw) place(HR, VIEW[rw], dt, rw === 'hacha' ? [chop, -chop * 0.25, -chop * 0.2] : rw === 'pistola' ? [sw * 0.4, 0, 0] : rw === 'piedra' || rw === 'bengala' ? [-sw * 0.9, 0, 0] : rw === 'spray' ? [0, 0, 0] : null); else HR.up = 0; if (P.wasW !== rw) { P.wasW = rw; HR.up = 0; } };
 
   const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
   P.dir = () => fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
@@ -71,7 +78,7 @@ export function makePlayer(G) {
   };
   P.reload = () => { if (!G.inv.has('pilas')) return G.toast('No te quedan pilas'); if (P.batt > 95) return G.toast('La linterna está cargada'); G.inv.take('pilas'); P.batt = 100; A.play('flick'); A.play('clack', { vol: 0.4 }); P.emit(3); G.toast('Pilas cambiadas · linterna al 100%'); };
   P.equip = (w) => { if (w && !G.inv.has(w === 'pistola' ? 'pistola' : w)) return; P.weapon = P.weapon === w ? null : w; A.play('zip', { vol: 0.3 }); };
-  P.hurt = (d) => { if (!P.alive) return; P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
+  P.hurt = (d) => { if (!P.alive) return; if (G.test) { P.dmgFx = 0.6; P.shake = 0.3; A.play('hurt'); return; } P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
 
   P.attack = () => {
     if (P.cd > 0 || P.frozen || !P.weapon) return; const E = G.enemies, d = P.dir();
@@ -79,6 +86,7 @@ export function makePlayer(G) {
     if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); P.emit(9); hit.forEach(e => E.damage(e, 55)); P.shake = 0.2; } else P.emit(4); }, 180); }
     else if (P.weapon === 'pistola') { if (!G.inv.has('balas')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('balas', 1); P.cd = 0.7; P.swing = 0.6; A.play('gun'); P.shake = 0.35; G.flash(); P.emit(95); const hit = cone(45, 0.992).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0] || cone(4, 0.9)[0]; if (hit) E.damage(hit, 500); }
     else if (P.weapon === 'spray') { if (!G.inv.has('spray')) { A.play('dry'); return; } G.inv.take('spray', 1); P.cd = 1.2; A.play('spray'); P.emit(7); cone(5.5, 0.72).forEach(e => E.stun(e, 8)); G.toast(`Espray antiosos: ${G.inv.count('spray')} descargas`); if (!G.inv.has('spray')) P.weapon = null; }
+    else if (P.weapon === 'bengala') { if (!G.inv.has('bengala')) return; G.inv.take('bengala', 1); P.cd = 0.9; P.swing = 0.8; A.play('lighter'); A.play('spray', { vol: 0.35, p: 1.6 }); P.emit(5); P.throwFlare(cam.position, d.clone().multiplyScalar(13).add(new THREE.Vector3(0, 2.8, 0))); if (!G.inv.has('bengala')) P.weapon = null; }
     else if (P.weapon === 'piedra') { if (!G.inv.has('piedra')) return; G.inv.take('piedra', 1); P.cd = 0.6; P.swing = 0.8; A.play('swing', { vol: 0.5 }); const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06, 0), W.rockMatI); m.position.copy(cam.position); G.scene.add(m); P.proj.push({ m, v: d.clone().multiplyScalar(15).add(new THREE.Vector3(0, 2.5, 0)) }); if (!G.inv.has('piedra')) P.weapon = null; }
   };
 
@@ -114,8 +122,8 @@ export function makePlayer(G) {
     P.pos.y = lerp(P.pos.y, W.floorY(P.pos.x, P.pos.z), Math.min(1, dt * 12));
     P.eyeCur = lerp(P.eyeCur, P.crouch ? 0.95 : 1.65, Math.min(1, dt * 9));
     // batería y luces
-    if (P.flashOn) { P.batt -= dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
-    if (P.nv) { P.phone -= dt * 100 / 170; if (P.phone <= 0) { P.phone = 0; P.nv = false; G.toast('El móvil se ha quedado sin batería'); } }
+    if (P.flashOn) { P.batt -= G.test ? 0 : dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
+    if (P.nv) { P.phone -= G.test ? 0 : dt * 100 / 170; if (P.phone <= 0) { P.phone = 0; P.nv = false; G.toast('El móvil se ha quedado sin batería'); } }
     const flick = P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1;
     { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
     spot.intensity = P.flashOn && !G.selfie ? 50 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.022;
@@ -124,7 +132,11 @@ export function makePlayer(G) {
     else if (P.lighterOn) { pt.color.setHex(0xff8a3a); pt.intensity = 2.3 * (0.82 + 0.18 * Math.sin(time * 13) * Math.sin(time * 7.1) + 0.06 * Math.sin(time * 41)); pt.distance = 9; }
     else pt.intensity = 0;
     // proyectiles
-    for (let i = P.proj.length - 1; i >= 0; i--) { const p = P.proj[i]; p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; const x = p.m.position.x, z = p.m.position.z; if (p.m.position.y <= W.floorY(x, z) + 0.05 || W.dist(x, z) < 0.3 || p.m.position.y > W.ceilY(x, z) || W.blocked(x, z, 0)) { p.m.position.y = Math.max(p.m.position.y, W.terrainY(x, z) + 0.05); A.play('rockhit', { pos: p.m.position, vol: 1 }); G.noise(p.m.position, 22, false); P.proj.splice(i, 1); } }
+    for (let i = P.proj.length - 1; i >= 0; i--) { const p = P.proj[i]; p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; const x = p.m.position.x, z = p.m.position.z; if (p.m.position.y <= W.floorY(x, z) + 0.05 || W.dist(x, z) < 0.3 || p.m.position.y > W.ceilY(x, z) || W.blocked(x, z, 0)) { p.m.position.y = Math.max(p.m.position.y, W.terrainY(x, z) + 0.05); if (p.flare) { p.flare.fly = false; p.m.rotation.set(0, Math.random() * 6.28, 0); p.m.position.y = W.floorY(x, z) + 0.03; A.play('rockhit', { pos: p.m.position, vol: 0.3 }); G.noise(p.m.position, 7, false); } else { A.play('rockhit', { pos: p.m.position, vol: 1 }); G.noise(p.m.position, 22, false); } P.proj.splice(i, 1); } }
+    // bengalas: arden un minuto con luz roja que tiembla; el siseo atrae a lo que esté cerca
+    for (let i = P.flares.length - 1; i >= 0; i--) { const f = P.flares[i]; f.t -= dt; const k = Math.min(1, f.t / 6) * (0.78 + 0.22 * Math.sin(time * 37 + i) * Math.sin(time * 23.3) + 0.1 * Math.random()); f.l.position.copy(f.m.position); f.l.position.y += 0.25; f.l.intensity = 34 * k; f.m.children[2].scale.setScalar(0.35 + 0.3 * k);
+      if (!f.fly) { f.hiss -= dt; if (f.hiss <= 0) { f.hiss = 3.5; A.play('spray', { pos: f.m.position, vol: 0.25, p: 1.7 }); G.noise(f.m.position, 6, false); } }
+      if (f.t <= 0) { f.l.intensity = 0; G.scene.remove(f.m); P.flares.splice(i, 1); } }
     // cámara
     if (!G.selfie) {
       const bobY = Math.sin(P.bob * 2) * 0.035, bobX = Math.cos(P.bob) * 0.02;

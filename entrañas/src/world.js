@@ -171,8 +171,12 @@ export function buildWorld(scene) {
   for (let n = 0; n < 9000; n++) {
     const x = OX + rng() * NX * CS, z = OZ + rng() * NZ * CS, d = W.dist(x, z); if (d < 0.7 || x > mineX) continue;
     const inH = x > HOUSE.x0 - 6 && x < HOUSE.x1 + 4 && z > HOUSE.z0 - 4 && z < HOUSE.z1 + 4;
-    if (d < 1.7 && rng() < 0.75) { const s = 0.35 + rng() * 1.1; E.set((rng() - 0.5) * 0.25, rng() * 6.28, (rng() - 0.5) * 0.25); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + rng() * 1.2), s)).clone()); }
-    else if (d > 5.5 && !inH && !nearNode(x, z, 4) && rng() < 0.05) { const s = 1.6 + rng() * 1.8; E.set(0, rng() * 6.28, 0); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.3, s)).clone()); W.addCol(x - s * 0.3, z - s * 0.3, x + s * 0.3, z + s * 0.3); }
+    if (d < 1.7 && rng() < 0.75) { let s = 0.35 + rng() * 1.1;
+      // las que abultan cortan el paso (al jugador y a ellos), salvo donde taparían un pasillo: ahí se quedan en piedra pequeña
+      if (s >= 0.6) { const gx = W.dist(x + 0.4, z) - W.dist(x - 0.4, z), gz = W.dist(x, z + 0.4) - W.dist(x, z - 0.4), gl = Math.hypot(gx, gz) || 1, rr = s * 0.3;
+        if (d >= 0.75 && !nearNode(x, z, 2.2) && W.dist(x + gx / gl * (rr + 1.1), z + gz / gl * (rr + 1.1)) > d + 0.75) W.addCol(x - rr, z - rr, x + rr, z + rr); else s = 0.5; }
+      E.set((rng() - 0.5) * 0.25, rng() * 6.28, (rng() - 0.5) * 0.25); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + rng() * 1.2), s)).clone()); }
+    else if (d > 5.5 && !inH && !nearNode(x, z, 4) && rng() < 0.05) { const s = 1.6 + rng() * 1.8; E.set(0, rng() * 6.28, 0); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.3, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); }
     if (d > 1.0 && !inH && rng() < 0.5) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + rng() * 3.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + rng() * 0.9; E.set(0, rng() * 6.28, 0); tites.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } }
   }
   mk(coneG(false), mites); mk(coneG(true), tites);
@@ -268,6 +272,7 @@ export function itemVisual(item) {
   const g = new THREE.Group(), add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   switch (item) {
     case 'pilas': add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0xb87333, 0.35, { metalness: 0.7 }), -0.02, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0x222222, 0.4, { metalness: 0.5 }), 0.02, 0.014, 0.03, 0, Math.PI / 2 + 0.4); break;
+    case 'bengala': add(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), stdc(0xb01818, 0.6), 0, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 10), stdc(0xd8d0c0, 0.6), 0.11, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), stdc(0xb01818, 0.6), 0.01, 0.014, 0.04, 0, Math.PI / 2 + 0.3); break;
     case 'venda': add(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), stdc(0xe8e4d8, 0.95), 0, 0.035, 0, 0, Math.PI / 2); break;
     case 'tela': add(new THREE.BoxGeometry(0.28, 0.035, 0.2), stdc(0x6a5a4a, 1), 0, 0.02, 0); add(new THREE.BoxGeometry(0.22, 0.03, 0.18), stdc(0x7a6850, 1), 0.02, 0.05, 0.01, 0, 0.1); break;
     case 'cuerda': add(new THREE.TorusGeometry(0.13, 0.025, 8, 20), stdc(0xa89060, 1), 0, 0.03, 0, Math.PI / 2); add(new THREE.TorusGeometry(0.11, 0.025, 8, 20), stdc(0x9a8050, 1), 0.01, 0.07, 0, Math.PI / 2); break;
@@ -317,6 +322,7 @@ function buildDecor(W) {
   corpse(W, N.D.x + 1.5, N.D.z - 2.2, 2.2); addPickup(W, 'p_d_tela', 'tela', 1, N.D.x + 1.0, N.D.z - 1.4); rockPile(W, 'rk_d', N.D.x - 1.5, N.D.z + 2); addPickup(W, 'p_d_estaca', 'estaca', 1, N.D.x + 2.2, N.D.z + 1.6);
   W.zone('z_fork', N.D.x, N.D.z, 4);
   // --- E: galería inundada
+  addPickup(W, 'p_a_beng', 'bengala', 2, N.A.x + 2.5, N.A.z + 2); addPickup(W, 'p_e_beng', 'bengala', 2, N.E.x - 4, N.E.z + 5); addPickup(W, 'p_f2_beng', 'bengala', 2, N.F2.x - 1, N.F2.z + 2); addPickup(W, 'p_k_beng', 'bengala', 2, N.K.x - 1, N.K.z + 3);
   addPickup(W, 'p_e_pilas', 'pilas', 1, N.E.x - 5, N.E.z + 4); addPickup(W, 'p_e_cuerda', 'cuerda', 1, N.E.x + 6, N.E.z - 3); rockPile(W, 'rk_e', N.DE.x + 0.8, N.DE.z);
   W.zone('z_water', N.E.x, N.E.z + 6, 5);
   { const e = N.E2; corpse(W, e.x + 2, e.z - 1.5, -1, 0x355a35); addNote(W, 'n_ranger', 'ranger', e.x + 1.2, e.z - 0.6); addPickup(W, 'p_llave', 'llave', 1, e.x + 2.2, e.z - 0.9); addPickup(W, 'p_pistola', 'pistola', 1, e.x + 2.9, e.z - 2.1); addPickup(W, 'p_e2_balas', 'balas', 3, e.x + 2.6, e.z - 2.5); addPickup(W, 'p_e2_venda', 'venda', 1, e.x + 0.6, e.z + 1.6); }

@@ -19,6 +19,7 @@ export const ITEMS = {
   latas: { n: 'Latas vacías', i: '🥫', d: 'Hacen mucho ruido si se golpean.' },
   campana: { n: 'Campana antiosos', i: '🔔', d: 'La que llevabas colgada. Sirve para una alarma.' },
   piedra: { n: 'Piedras', i: '🪨', d: 'Lánzalas lejos: ellos van al ruido. [4] para empuñar.', act: 'Empuñar' },
+  bengala: { n: 'Bengalas', i: '🎇', d: 'Arde un minuto con luz roja. Lánzala lejos para ver lo que la linterna no alcanza. Su siseo atrae a lo que esté cerca. [5]', act: 'Empuñar' },
   hacha: { n: 'Hacha de mano', i: '🪓', d: 'Dos golpes bastan. Son frágiles. [1]', act: 'Empuñar' },
   pistola: { n: 'Revólver del guarda', i: '🔫', d: 'Mata de un tiro. Lo oirá toda la cueva. [2]', act: 'Empuñar' },
   balas: { n: 'Balas', i: '⁍', d: 'Munición del revólver.' },
@@ -64,7 +65,7 @@ export function makeInventory(G) {
       case 'powerbank': inv.take(id); P.phone = Math.min(100, P.phone + 70); A.play('beep'); G.toast('Móvil cargado'); break;
       case 'venda': if (P.health >= 100) return G.toast('No estás herido'); inv.take(id); P.health = Math.min(100, P.health + 35); A.play('tape', { vol: 0.5 }); P.emit(3); break;
       case 'botiquin': inv.take(id); P.health = 100; A.play('zip'); P.emit(3); break;
-      case 'hacha': case 'pistola': case 'spray': case 'piedra': P.weapon = id; inv.close(); break;
+      case 'hacha': case 'pistola': case 'spray': case 'piedra': case 'bengala': P.weapon = id; inv.close(); break;
       case 'tienda': inv.close(); G.camp(); break;
       case 'despertador': { const p = placeSpot(); if (!p) return; inv.take(id); const o = spawn('alarm_clock_01'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 10, ring: 16, obj: o, tick: 0 }); A.play('zip'); P.emit(4); G.toast('Sonará en 10 segundos. Aléjate.'); inv.close(); break; }
       case 'trampa_estacas': case 'trampa_latas': { const p = placeSpot(); if (!p) return; inv.take(id); inv.placeTrap(id === 'trampa_estacas' ? 'estacas' : 'latas', p); G.toast('Trampa colocada'); inv.close(); break; }

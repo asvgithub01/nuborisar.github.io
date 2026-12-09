@@ -110,6 +110,9 @@ function spawnAll() {
   E.spawn('e6', H.x0 + 10, H.z1 + 7, { mode: 'circle', r: 4 });
   E.spawn('e7', N.EH.x, N.EH.z, { mode: 'still' });
   E.spawn('e8', N.K.x - 3, N.K.z - 2, { mode: 'circle', r: 3 });
+  // escondidos: busca cerca de cada sitio un punto con techo a mano (para colgarse) o pegado a la pared (para agazaparse)
+  const W = G.world, spot = (n, techo, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z) || W.inHouse(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z), d = W.dist(x, z); if (techo ? h > 2.6 && h < 5.5 && d > 1.2 : d > 0.85 && d < 1.5) return [x, z]; } return null; };
+  [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h8', N.C, 0, 5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
 }
 G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
@@ -123,7 +126,7 @@ G.camp = async () => {
   G.state = 'cut'; P.frozen = true; G.audio.play('zip'); await G.fade(1, 1.2); G.audio.play('zip'); await wait(1300); P.health = Math.min(100, P.health + 30); P.stamina = 1; save(); await G.fade(0, 1.5); P.frozen = false; G.state = 'play'; G.toast('Has descansado. Partida guardada.'); G.lock();
 };
 function save() {
-  const P = G.player, W = G.world;
+  const P = G.player, W = G.world; if (G.test) return;
   const s = { v: 1, variant: G.variant, pos: [P.pos.x, P.pos.z], yaw: P.yaw, health: P.health, batt: P.batt, phone: P.phone, weapon: P.weapon, bites: P.bites, upg: P.upg, inv: G.inv.items, flags: G.flags, taken: [...G.taken], notes: G.notesRead, vlogs: G.vlogs, objective: G.objective,
     dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z]) };
   localStorage.setItem('edlt_save', JSON.stringify(s));
@@ -149,12 +152,24 @@ G.startPlay = async (fresh) => {
   else G.fade(0, 1.5);
   G.lock();
 };
-function newGame(load) {
+function newGame(load, test) {
+  G.test = !!test; if (test) return testGame();
   $('menu').classList.add('hide'); G.audio.init();
-  G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1 };
+  G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1, bengala: 2 };
   spawnAll();
   if (load) { applySave(load); G.post.u.uFade.value = 1; G.startPlay(false); }
   else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
+}
+
+// ---------- modo prueba: todo el equipo, inmortal, sin gastar pilas y con atajos a cada zona (no guarda partida)
+function testGame() {
+  $('menu').classList.add('hide'); G.audio.init(); const N = G.world.N;
+  G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'movil', 'hacha', 'pistola', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
+  spawnAll(); spawnFirst(); G.variant = VARIANTS[0]; G.flags.knowShelf = true;
+  const go = (n) => { let x = n.x, z = n.z; for (let r = 0; r < 12 && G.world.blocked(x, z, 0.5); r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const qx = n.x + Math.cos(a) * r, qz = n.z + Math.sin(a) * r; if (!G.world.blocked(qx, qz, 0.5)) { x = qx; z = qz; break; } } G.tp(x, z); pause(false); };
+  const bar = $('tpbar'); bar.classList.remove('hide'); bar.innerHTML = '<div style="letter-spacing:.3em;font-size:11px;opacity:.6;margin-bottom:6px">MODO PRUEBA · IR A</div>';
+  [['Campamento', N.A], ['Derrumbe', N.D], ['Bifurcación', N.G], ['Lago', N.E], ['Nido', N.F], ['Casa', { x: G.world.HOUSE.x0 - 3, z: (G.world.HOUSE.z0 + G.world.HOUSE.z1) / 2 }], ['Mina', N.I], ['Montacargas', N.K]].forEach(([t, n]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t.toUpperCase(); b.onclick = () => go(n); bar.appendChild(b); });
+  $('testtag').classList.remove('hide'); G.startPlay(true); setTimeout(() => G.toast('MODO PRUEBA: equipo completo, inmortal y sin gastar pilas. [ESC] para saltar de zona.'), 9000);
 }
 
 // ---------- entrada ----------
@@ -174,7 +189,7 @@ addEventListener('keydown', (e) => {
     case 'KeyC': case 'ControlLeft': P.crouch = !P.crouch; break;
     case 'KeyQ': if (P.phone > 0) { P.nv = !P.nv; G.audio.play('beep'); } else G.toast('El móvil no tiene batería'); break;
     case 'KeyV': if (G.player.phone <= 3) G.toast('El móvil no tiene batería'); else if (G.enemies.hunting) G.toast('Ahora no. Te están cazando.'); else if (G.vlogQ.length) G.vlogQ[0].t = 0; else G.vlog('free'); break;
-    case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break;
+    case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break; case 'Digit5': if (G.inv.has('bengala')) P.equip('bengala'); break;
     case 'Escape': pause(true); break;
   }
 });
@@ -207,7 +222,7 @@ function tick(dt) {
       if (W.tv.on) { W.tv.nt = (W.tv.nt || 0) - dt; if (W.tv.nt <= 0) { W.tv.nt = 1.1; G.noise(W.tv.pos, 16, false); } W.tv.screen.material.color.setRGB(1.2 + Math.random(), 1.4 + Math.random(), 1.8 + Math.random()); }
       const tg = P.target; $('prompt').innerHTML = tg ? `<b>E</b>${label(tg)}` : '';
       $('noise').firstChild.style.width = clamp(P.noise / 18 * 100, 0, 100) + '%'; $('hp').firstChild.style.width = P.health + '%'; $('st').firstChild.style.width = P.stamina * 100 + '%';
-      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'piedra' ? ' · ' + G.inv.count('piedra') : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
+      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
       heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;
       G.post.u.uNV.value = P.nv ? 1 : 0;
       vlogTick(dt);
@@ -227,7 +242,7 @@ const DBG = new URLSearchParams(location.search).get('dbg'); if (DBG) { G.noAuto
   { const n = 260, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const z = -1.8 - Math.random() * 7, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * -z * 0.42; pos[i * 3] = Math.cos(a) * r + 0.1; pos[i * 3 + 1] = Math.sin(a) * r - 0.1; pos[i * 3 + 2] = z; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); dust = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: 0xcfc8b8, size: 0.02, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; camera.add(dust); }
   renderer.compile(scene, camera);
   $('load').classList.add('hide'); let sv = null; try { sv = JSON.parse(localStorage.getItem('edlt_save')); } catch (e) { }
-  $('bcont').disabled = !sv; $('bnew').onclick = () => newGame(null); $('bcont').onclick = () => newGame(sv);
+  $('bcont').disabled = !sv; $('bnew').onclick = () => newGame(null); $('btest').onclick = () => newGame(null, true); $('bcont').onclick = () => newGame(sv);
   if (sessionStorage.getItem('edlt_autoload') && sv) { sessionStorage.removeItem('edlt_autoload'); G.state = 'menu'; $('menu').classList.remove('hide'); $('bcont').textContent = 'CARGAR ÚLTIMA PARTIDA'; }
   else { G.state = 'menu'; $('menu').classList.remove('hide'); }
   frame(); if (DBG) newGame(null);
