@@ -6,7 +6,7 @@ import { parseMesh, smoothNormals } from './dani.js';
 // Los montones se dibujan con instancias (una malla por tipo de hueso y zona) para que cientos de huesos sean media docena de llamadas.
 const geos = {}, mats = {};
 function geo(k) { if (geos[k]) return geos[k]; const { pos, uv, idx, n } = parseMesh(A.huesos[k].buf), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingBox(); return geos[k] = g; }
-const mat = (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ map: A.huesos[k].tex, color: 0xb8b0a0, roughness: 0.85, metalness: 0 }));
+const mat = (k) => mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ map: A.huesos[k].tex, color: 0xd6d0c2, roughness: 0.85, metalness: 0 }));
 // tipo, hasta qué tirada sale, giro para dejarlo tumbado, altura del centro sobre el suelo, tamaño
 const KINDS = [['femur_entero', 0.26, Math.PI / 2, 0.04, 1], ['femur_partido', 0.46, Math.PI / 2, 0.035, 1], ['costilla', 0.78, Math.PI / 2, 0.05, 1.35], ['vertebra', 1.01, 0, 0.02, 1.15]];
 const fields = new Map(), CAP = 260, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
