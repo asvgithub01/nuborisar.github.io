@@ -36,7 +36,7 @@ export function makePlayer(G) {
   // antebrazos de Dani: la izquierda lleva la luz (linterna o mechero) y la derecha el arma. Lo que llevan cuelga del ancla de la palma (coordenadas de la mano)
   const HL = makeHand(true), HR = makeHand(false); for (const H of [HL, HR]) { H.g.traverse(o => { o.frustumCulled = false; }); H.g.visible = false; H.up = 0; vm.add(H.g); } P.hands = { L: HL, R: HR };
   const hold = (H, o, p, r) => { o.position.set(p[0], p[1], p[2]); if (r) o.rotation.set(r[0], r[1], r[2]); H.grip.add(o); o.visible = false; o.traverse(m => { m.castShadow = false; m.frustumCulled = false; }); return o; };
-  held.flash = hold(HL, fpsMesh('linterna'), [-0.032, 0.063, -0.032]);
+  held.flash = hold(HL, fpsMesh('linterna'), [0.048, 0.063, -0.032], [0, Math.PI, 0]);   // agarre de puñal: el foco sale por el lado del meñique y el pulgar queda arriba, sobre la culata
   held.lighter = prep(spawn('vintage_lighter'), 0.085); held.lighter.position.set(-0.2, -0.17, -0.38);
   const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(4, 1.8, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flame.scale.set(0.035, 0.07, 1); flame.position.set(0, 0.07, 0); held.lighter.add(flame);
   held.hacha = hold(HR, fpsMesh('hacha'), [-0.132, 0.114, -0.03]); held.hacha.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)));
@@ -48,7 +48,7 @@ export function makePlayer(G) {
     hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.copy(up); hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
   P.held = held;
   // dónde va cada mano en la vista: p = muñeca, F = hacia dónde apunta el antebrazo, T = hacia dónde queda el lado del pulgar, dev = giro de la muñeca, pose = cómo cierra los dedos
-  const VIEW = { flash: { p: [-0.2, -0.2, -0.36], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: -0.45, pose: 'tubo' }, lighter: { p: [-0.19, -0.2, -0.38], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: 0, pose: 'mango' },
+  const VIEW = { flash: { p: [-0.21, -0.19, -0.4], F: [0.32, 0.75, -0.55], T: [-0.14, 0.55, 0.82], dev: 0, pose: 'linterna' }, lighter: { p: [-0.19, -0.2, -0.38], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: 0, pose: 'mango' },
     hacha: { p: [0.17, -0.27, -0.44], F: [-0.45, 0.45, -0.75], T: [0.1, 1, 0.15], dev: 0, pose: 'mango' }, pistola: { p: [0.17, -0.2, -0.4], F: [-0.25, 0.3, -0.93], T: [0, 1, 0.1], dev: 0.3, pose: 'culata' },
     spray: { p: [0.19, -0.22, -0.4], F: [-0.3, 0.3, -0.9], T: [0.1, 1, 0.1], dev: 0.2, pose: 'bote' }, piedra: { p: [0.2, -0.22, -0.4], F: [-0.35, 0.45, -0.8], T: [0.3, 0.9, 0.2], dev: 0, pose: 'pinza' } }; P.handView = VIEW;
   const hF = new THREE.Vector3(), hT = new THREE.Vector3(), hX = new THREE.Vector3(), hZ = new THREE.Vector3(), hM = new THREE.Matrix4(), hQ = new THREE.Quaternion(), hE = new THREE.Euler(), hP = new THREE.Vector3();
