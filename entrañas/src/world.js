@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { deadHiker } from './muertos.js';
 import { A, mat, spawn, boxUV, canvasTex, glowTex, parts, has } from './assets.js';
 import { extraDecor } from './decor2.js';
 import { fbm, clamp, sat, mulberry } from './util.js';
@@ -230,19 +230,11 @@ export function rock(W, size, light = false) {
   const pool = light ? rockParts.filter(p => p.tris < 7000) : rockParts, p = (pool.length ? pool : rockParts)[W.rng() * (pool.length || rockParts.length) | 0], o = new THREE.Mesh(p.geo, W.rockMatI);
   o.scale.setScalar(size / Math.max(p.size.x, p.size.y, p.size.z)); o.castShadow = !light; o.receiveShadow = true; return o;
 }
-let clothMats = null;
+// excursionista muerto (muertos.js); los espeleólogos del 87 y el guarda conservan el casco, caído junto a la cabeza
 function corpse(W, x, z, rot, helmetColor = 0xc8a020) {
   const g = new THREE.Group(), y = W.floorY(x, z), R = W.rng;
-  if (!clothMats) clothMats = [0x2f3a48, 0x3a3226, 0x26352a, 0x40282a].map(c => { const m = mat('denim_fabric_03', 4, 4); m.color.setHex(c); return m; });
-  const cm = clothMats[R() * clothMats.length | 0];
-  if (A.glb.Xbot) { // cuerpo caído boca abajo
-    const body = SkeletonUtils.clone(A.glb.Xbot.scene), b = {}, hold = new THREE.Group(); body.traverse(o => { if (o.isMesh) { o.material = cm; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } if (o.isBone) b[o.name.replace('mixamorig', '')] = o; });
-    if (b.Head) b.Head.scale.setScalar(0.8); 
-    hold.add(body); hold.rotation.x = Math.PI / 2; hold.position.set(0, 0.15, -1.6); g.add(hold);
-  } else { const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.6), cm); torso.position.set(0, 0.08, -0.45); const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.8), cm); legs.position.set(0, 0.05, -1.1); g.add(torso, legs); }
-  const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.26, 5, 12), mat('denim_fabric_03', 2, 2, { color: 0x5a3a22 })); pack.scale.set(1, 1, 0.65); pack.rotation.set(Math.PI / 2, 0, 0.3); pack.position.set(0.02, 0.33, -0.55); g.add(pack);
-  if (helmetColor) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, 6.28, 0, 1.5), stdc(helmetColor, 0.45)); h.position.set(0, 0.16, -0.07); h.rotation.x = Math.PI / 2 - 0.2; h.scale.set(1, 1.1, 1); g.add(h); }
-  else { const h = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 10), cm); h.position.set(0, 0.15, -0.06); h.scale.set(1, 0.95, 1.1); g.add(h); }
+  if (A.muertos) g.add(deadHiker(R));
+  if (helmetColor) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, 6.28, 0, 1.5), stdc(helmetColor, 0.45)); h.position.set(0.3 + R() * 0.15, 0.1, 0.22 + R() * 0.2); h.rotation.set(1.9 + R() * 0.5, R() * 6, 0.4); h.scale.set(1, 1.1, 1); g.add(h); }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.position.set(x, y, z); g.rotation.y = rot; W.scene.add(g); return g;
 }
 function oldTent(W, x, z, rot, color = 0x4f5a3a) {

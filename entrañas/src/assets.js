@@ -6,10 +6,10 @@ export const A = { models: {}, tex: {}, glb: {} };
 const MODELS = ['Sofa_01', 'ArmChair_01', 'WoodenTable_01', 'painted_wooden_chair_01', 'GothicBed_01', 'ClassicNightstand_01', 'Television_01', 'wooden_bookshelf_worn', 'painted_wooden_cabinet', 'vintage_grandfather_clock_01', 'CoffeeTable_01', 'electric_stove', 'metal_office_desk', 'steel_frame_shelves_01', 'vintage_microscope', 'Barrel_01', 'wooden_crate_02', 'old_military_crate', 'vintage_suitcase', 'metal_jerrycan', 'wooden_ladder', 'stone_fire_pit', 'vintage_oil_lamp', 'old_gas_mask', 'hatchet', 'service_pistol', 'medical_box', 'medical_tape', 'vintage_flashlight', 'vintage_lighter', 'ammo_box', 'bolt_cutters_01', 'alarm_clock_01',
   'boulder_01', 'rock_07', 'rock_09', 'moon_rock_01', 'moon_rock_02', 'moon_rock_03', 'rock_moss_set_01', 'fern_02', 'tree_stump_01', 'dead_tree_trunk', 'grass_medium_01', 'shrub_03', 'dry_branches_medium_01', 'can_rusted', 'russian_food_cans_01', 'lubricant_spray', 'long_life_food', 'rubber_boots', 'trashbag', 'picke_dirty_01', 'sledgehammer_01', 'wooden_bucket_01', 'vintage_radio_transceiver', 'vintage_video_camera', 'Lantern_01', 'cardboard_box_01', 'modified_thermos', 'wooden_crate_01', 'cement_bag', 'propane_tank', 'old_tyre', 'utility_box_01', 'power_box_01', 'large_iron_gate', 'portable_generator', 'hanging_industrial_lamp', 'metal_tool_chest', 'wheelchair_01', 'chemistry_set', 'bunsen_burner', 'security_camera_01', 'hanging_picture_frame_01', 'rubber_duck_toy', 'throw_pillows_01', 'plastic_bottle_gallon', 'cigarette_pack', 'vintage_telephone_wall_clock'];
 const TEX = ['dark_rock_02', 'gravel_floor_02', 'decrepit_wallpaper', 'old_wood_floor', 'weathered_plank_siding', 'dirty_concrete', 'rusty_metal_02', 'pine_bark', 'forest_leaves_02', 'concrete_wall_008', 'worn_plaster_wall', 'rock_wall_10', 'denim_fabric_03', 'metal_grate_rusty', 'forest_floor', 'mossy_rock'];
-const GLBS = ['Xbot'];
+const GLBS = [];
 
 export async function loadAll(renderer, onProgress) {
-  const total = MODELS.length + TEX.length * 3 + GLBS.length + 9; let done = 0;
+  const total = MODELS.length + TEX.length * 3 + GLBS.length + 10; let done = 0;
   const tick = () => onProgress(++done / total);
   const gl = new GLTFLoader(), tl = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -37,6 +37,9 @@ export async function loadAll(renderer, onProgress) {
     const [hand, handTex, hacha, hachaTex, linterna, linternaTex] = await Promise.all([bin('manos_mano_r.bin'), set3('manos_mat0'), bin('hacha_hacha.bin'), set3('hacha_mat0'), bin('lint_linterna.bin'), set3('lint_mat0')]);
     A.fps = { hand, handTex, hacha, hachaTex, linterna, linternaTex }; tick();
   })());
+  // excursionistas muertos (modelos del usuario, Meshy), reducidos con tools/glb-pack.mjs; se colocan y se varían en muertos.js
+  jobs.push((async () => { const one = async (p) => { const [d, nr, r, buf] = await Promise.all([loadTex('assets/muertos/' + p + '_mat0_diff.jpg', true), loadTex('assets/muertos/' + p + '_mat0_nor.jpg'), loadTex('assets/muertos/' + p + '_mat0_rough.jpg'), fetch('assets/muertos/' + p + '_mesh0.bin').then(x => x.arrayBuffer())]); for (const q of [d, nr, r]) q.wrapS = q.wrapT = THREE.ClampToEdgeWrapping; return { buf, tex: { d, n: nr, r } }; };
+    const [arriba, lado] = await Promise.all([one('arriba'), one('lado')]); A.muertos = { arriba, lado }; tick(); })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
   jobs.push((async () => {
     const [d, nr, r, buf] = await Promise.all([loadTex('assets/dani/diff.jpg', true), loadTex('assets/dani/nor.jpg'), loadTex('assets/dani/rough.jpg'), fetch('assets/dani/mesh.bin').then(x => x.arrayBuffer())]);
