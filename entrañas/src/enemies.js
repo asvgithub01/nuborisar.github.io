@@ -13,8 +13,10 @@ export function makeEnemies(G) {
     E.list.push(e); return e;
   };
   const setState = (e, s, t = 0) => { if (e.state === 'sleep' && s !== 'sleep') { e.C.hunch = 0.5; e.C.squat = 0; } e.state = s; e.t = t; e.C.look = 0; e.C.tilt = 0; if (s === 'dead') { e.C.die = 1; e.deadT = 0; } };
+  // salto de ataque: la animación trae el avance (unos 1,3 m) y el mordisco cae hacia el final
+  const atk = (e) => { setState(e, 'attack', 0.85); e.hitDone = false; e.C.play('ataque', 12, 50, 1.5); AU.play('growl', { pos: e.pos }); };
   const goto = (e, x, z) => { e.target.set(x, 0, z); e.path = W.findPath(e.pos.x, e.pos.z, x, z); e.pi = 0; e.repath = 0.7; return !!e.path; };
-  E.hunt = (e, pos, scream = true) => { if (e.state === 'dead' || e.state === 'stun') return; const was = e.state; setState(e, 'hunt'); if (!goto(e, pos.x, pos.z)) { setState(e, 'listen', 3); if (Math.hypot(e.pos.x - (W.HOUSE.x0 + 10), e.pos.z - (W.HOUSE.z0 + 5)) < 16) AU.play('bang', { pos: e.pos }); } if (scream && was !== 'hunt' && was !== 'attack') { AU.play('screech', { pos: e.pos, p: 0.9 + Math.random() * 0.3 }); G.onHeard(); } };
+  E.hunt = (e, pos, scream = true) => { if (e.state === 'dead' || e.state === 'stun') return; const was = e.state; setState(e, 'hunt'); if (!goto(e, pos.x, pos.z)) { setState(e, 'listen', 3); if (Math.hypot(e.pos.x - (W.HOUSE.x0 + 10), e.pos.z - (W.HOUSE.z0 + 5)) < 16) AU.play('bang', { pos: e.pos }); } if (scream && was !== 'hunt' && was !== 'attack') { AU.play('screech', { pos: e.pos, p: 0.9 + Math.random() * 0.3 }); G.onHeard(); e.wind = 0.9; e.C.play('aullido', 15, 60, 1.6); } };
   E.investigate = (e, pos) => { setState(e, 'investigate'); if (!goto(e, pos.x, pos.z)) setState(e, 'listen', 2); AU.play('click', { pos: e.pos, p: 1.2 }); };
   // ruido flojo: se para, gruñe y se yergue moviendo la cabeza para localizarlo; después va a mirar
   E.alertTo = (e, pos) => { setState(e, 'alert', 2.3 + Math.random() * 0.9); e.heard.set(pos.x, 0, pos.z); e.path = null; AU.play('alert', { pos: e.pos, p: 0.9 + Math.random() * 0.25 }); };
@@ -32,9 +34,9 @@ export function makeEnemies(G) {
   E.damage = (e, d) => {
     if (e.state === 'dead') return; e.hp -= d;
     if (e.hp <= 0) { setState(e, 'dead'); AU.play('death', { pos: e.pos }); G.noise(e.pos, 16, false); G.flags.kills = (G.flags.kills || 0) + 1; }
-    else { AU.play('screech', { pos: e.pos, p: 1.4, vol: 0.6 }); setState(e, 'stun', 0.9); e.then = 'hunt'; }
+    else { AU.play('pain', { pos: e.pos }); setState(e, 'stun', 0.9); e.long = false; e.then = 'hunt'; }
   };
-  E.stun = (e, t) => { if (e.state === 'dead') return; AU.play('screech', { pos: e.pos, p: 1.5 }); setState(e, 'stun', t); e.then = 'listen'; };
+  E.stun = (e, t) => { if (e.state === 'dead') return; AU.play('screech', { pos: e.pos, p: 1.5 }); setState(e, 'stun', t); e.long = true; e.then = 'listen'; };
   E.kill = (e) => { e.hp = 0; e.C.g.rotation.z = 0; e.pos.y = W.floorY(e.pos.x, e.pos.z); setState(e, 'dead'); e.C.dd = 1; e.C.u = 0; e.C.sq = e.C.squat = 0; };
   // ronda: da vueltas alrededor de su sitio, saltándose los tramos del círculo que caen dentro de una pared
   const ring = (e) => { for (const rr of [e.cr, e.cr * 0.6]) for (let k = 1; k <= 7; k++) { const a = e.ca + e.cdir * 0.8 * k, x = e.home.x + Math.cos(a) * rr, z = e.home.z + Math.sin(a) * rr;
@@ -56,13 +58,13 @@ export function makeEnemies(G) {
       C.g.visible = pd < 55; if (pd > 60 && e.state !== 'hunt') { continue; }
       if (e.state !== 'sleep' && e.state !== 'hidden') nearest = Math.min(nearest, pd); e.t -= dt; e.repath -= dt; e.alert = Math.max(0, e.alert - dt * 0.12); C.lunge = Math.max(0, C.lunge - dt * 2.5);
       // contacto
-      e.noTouch = (e.noTouch || 0) - dt; if (pd < 0.95 && e.noTouch <= 0 && P.alive && !G.selfie && ['wander', 'alert', 'investigate', 'listen', 'hunt'].includes(e.state)) { setState(e, 'attack', 0.75); e.hitDone = false; AU.play('growl', { pos: e.pos }); G.onHeard(); }
+      e.noTouch = (e.noTouch || 0) - dt; if (pd < 0.95 && e.noTouch <= 0 && P.alive && !G.selfie && ['wander', 'alert', 'investigate', 'listen', 'hunt'].includes(e.state)) { atk(e); G.onHeard(); }
       switch (e.state) {
         case 'hidden': C.tick(dt * 0.4, time); if (pd < (e.hide === 'techo' ? 3 : P.crouch ? 2.2 : 4.5) && P.alive && !G.selfie) wake(e); continue;
         case 'drop': { const k = Math.min(1, 1 - e.t / 0.55), fy = W.floorY(e.pos.x, e.pos.z); e.pos.y = e.cy + (fy - e.cy) * k * k; C.g.rotation.z = Math.PI * (1 - k * k * (3 - 2 * k)); C.tick(dt, time); if (e.t <= 0) { C.g.rotation.z = 0; e.pos.y = fy; AU.play('thud', { pos: e.pos }); G.noise(e.pos, 9, false); E.hunt(e, P.pos, false); } continue; }
         case 'sleep': C.tick(dt * 0.6, time); if (Math.random() < dt * 0.12) AU.play('breath', { pos: e.pos, vol: 0.6 }); continue;
         case 'wander': {
-          C.hunch = 0.5;
+          C.hunch = 0.5; e.murT = (e.murT ?? 4 + Math.random() * 10) - dt; if (e.murT <= 0) { e.murT = 9 + Math.random() * 14; AU.play('murmur', { pos: e.pos, p: 0.9 + Math.random() * 0.2 }); }
           if (e.path) { C.up = 0; C.tilt = 0; e.stand = undefined; if (follow(e, dt, e.back ? 1.7 : 1.1)) { e.path = null; e.back = false; if (e.mode !== 'circle' || Math.random() < 0.22 || !ring(e)) e.t = 2 + Math.random() * 4; } }
           else { if (e.stand === undefined) { e.stand = Math.random() < (e.mode === 'still' ? 0.3 : 0.5); if (e.stand) e.clickT = Math.min(e.clickT, 0.6 + Math.random()); }
             C.up = e.stand ? 1 : 0; C.tilt = e.stand ? Math.sin(time * 1.9 + e.ph0) * 0.4 : 0; C.look = e.stand ? Math.sin(time * 0.9 + e.ph0) * 0.5 : 0;
@@ -72,18 +74,21 @@ export function makeEnemies(G) {
         case 'alert': C.up = 1; C.hunch = 0.4; face(e, e.heard.x, e.heard.z, dt * 0.3); C.look = Math.sin(time * 2.7 + e.ph0) * 0.8; C.tilt = Math.sin(time * 1.9 + e.ph0) * 0.38; if (e.t <= 0) E.investigate(e, e.heard); break;
         case 'investigate': C.up = 0; C.hunch = 0.7; if (follow(e, dt, 2.7)) { setState(e, 'listen', 4 + Math.random() * 3); AU.play('sniff', { pos: e.pos }); } break;
         case 'hunt': {
-          hunting++; C.up = 0; C.hunch = 0.8;
+          hunting++; C.up = 0; C.hunch = 0.5;
+          if (e.wind > 0) { e.wind -= dt; face(e, e.target.x, e.target.z, dt); break; }
+          if (pd < 2.5 && pd > 1 && P.alive && !G.selfie && Math.hypot(e.target.x - P.pos.x, e.target.z - P.pos.z) < 1.5 && W.navLine(e.pos.x, e.pos.z, P.pos.x, P.pos.z)) { face(e, P.pos.x, P.pos.z, 1); atk(e); break; }
           if (e.repath <= 0 && Math.hypot(e.target.x - (e.path?.[e.path.length - 1]?.x ?? 1e9), e.target.z - (e.path?.[e.path.length - 1]?.z ?? 1e9)) > 1.2) goto(e, e.target.x, e.target.z);
           e.stepT -= dt; if (e.stepT <= 0) { e.stepT = 0.21; AU.play('cstep', { pos: e.pos, vol: 0.9 }); }
-          if (follow(e, dt, 6.3)) { if (pd < 1.4 && P.alive && !G.selfie) { setState(e, 'attack', 0.7); e.hitDone = false; AU.play('growl', { pos: e.pos }); } else { setState(e, 'listen', 3.5 + Math.random() * 3); AU.play('sniff', { pos: e.pos }); } }
+          if (follow(e, dt, 6.3)) { if (pd < 1.4 && P.alive && !G.selfie) atk(e); else { setState(e, 'listen', 3.5 + Math.random() * 3); AU.play('sniff', { pos: e.pos }); } }
           break; }
         case 'listen': C.up = 1; C.hunch = 0.45; C.tilt = Math.sin(time * 2.3 + e.ph0) * 0.45; C.look = Math.sin(time * 1.4 + e.ph0) * 0.7; if (e.t <= 0) { setState(e, 'wander', 0.5); e.path = null; } break;
         case 'attack': {
-          C.up = 1; face(e, P.pos.x, P.pos.z, dt); C.lunge = Math.min(1, C.lunge + dt * 7);
-          if (!e.hitDone && e.t < 0.4) { e.hitDone = true; if (pd < 2.2 && P.alive) { AU.play('bite', { pos: e.pos }); P.hurt(20 + Math.random() * 9); P.bites++; G.onBite(); const kx = (P.pos.x - e.pos.x) / (pd || 1), kz = (P.pos.z - e.pos.z) / (pd || 1); for (let k = 0; k < 6; k++) if (!W.blocked(P.pos.x + kx * 0.25, P.pos.z + kz * 0.25)) { P.pos.x += kx * 0.25; P.pos.z += kz * 0.25; } } else AU.play('swing', { pos: e.pos }); }
+          C.up = 0; if (e.t > 0.55) face(e, P.pos.x, P.pos.z, dt);
+          if (C.root > 0 && pd > 0.8) { const s = Math.min(C.root, pd - 0.8), fx = Math.sin(C.g.rotation.y), fz = Math.cos(C.g.rotation.y); if (!W.blocked(e.pos.x + fx * s, e.pos.z + fz * s)) { e.pos.x += fx * s; e.pos.z += fz * s; e.pos.y = W.floorY(e.pos.x, e.pos.z); } }
+          if (!e.hitDone && e.t < 0.3) { e.hitDone = true; if (pd < 1.6 && P.alive) { AU.play('bite', { pos: e.pos }); P.hurt(20 + Math.random() * 9); P.bites++; G.onBite(); const kx = (P.pos.x - e.pos.x) / (pd || 1), kz = (P.pos.z - e.pos.z) / (pd || 1); for (let k = 0; k < 6; k++) if (!W.blocked(P.pos.x + kx * 0.25, P.pos.z + kz * 0.25)) { P.pos.x += kx * 0.25; P.pos.z += kz * 0.25; } } else AU.play('swing', { pos: e.pos }); }
           if (e.t <= 0) { setState(e, 'listen', 2.6); e.noTouch = 1.6; }
           break; }
-        case 'stun': C.up = 1; C.tilt = Math.sin(time * 30) * 0.4; C.hunch = 1.2; if (e.t <= 0) { C.tilt = 0; if (e.then === 'hunt') E.hunt(e, P.pos, false); else setState(e, 'listen', 3); } break;
+        case 'stun': C.up = e.long ? 1 : 0; C.tilt = Math.sin(time * 30) * 0.4; C.hunch = 1.2; if (e.t <= 0) { C.tilt = 0; if (e.then === 'hunt') E.hunt(e, P.pos, false); else setState(e, 'listen', 3); } break;
       }
       if (e.state !== 'hunt' && e.state !== 'attack') { e.clickT -= dt; if (e.clickT <= 0) { e.clickT = e.state === 'listen' ? 1 + Math.random() * 1.5 : 3 + Math.random() * 6; AU.play('click', { pos: e.pos, p: 0.85 + Math.random() * 0.4, vol: 0.9 }); } }
       // trampas

@@ -29,7 +29,11 @@ export async function loadAll(renderer, onProgress) {
   // criatura a cuatro patas (modelo del usuario, Meshy): malla reducida con tools/quad-decimate.mjs; el esqueleto se monta en quad.js
   jobs.push((async () => {
     const [d, nr, r, buf] = await Promise.all([loadTex('assets/quad/diff.jpg', true), loadTex('assets/quad/nor.jpg'), loadTex('assets/quad/rough.jpg'), fetch('assets/quad/mesh.bin').then(x => x.arrayBuffer())]);
-    for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.quad = { buf, tex: { d, n: nr, r } }; tick();
+    for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; const [rig, anim, skin] = await Promise.all([fetch('assets/quad/rig.json').then(x => x.json()), fetch('assets/quad/anim.bin').then(x => x.arrayBuffer()), fetch('assets/quad/skin.bin').then(x => x.arrayBuffer())]);
+    // el mismo ser de pie (para cuando se yergue): esqueleto de Mixamo, se coloca por código en quad.js
+    const [md, mn, mr, mg] = await Promise.all([loadTex('assets/monster/diff.jpg', true), loadTex('assets/monster/nor.jpg'), loadTex('assets/monster/rough.jpg'), gl.loadAsync('assets/monster/monster.glb')]);
+    A.monster = { scene: mg.scene, tex: { d: md, n: mn, r: mr } };
+    A.quad = { buf, rig, anim, skin, tex: { d, n: nr, r } }; tick();
   })());
   // antebrazos, hacha y linterna en primera persona (modelos del usuario, Meshy): mallas y texturas preparadas con tools/glb-pack.mjs; el esqueleto de la mano se monta en hands.js
   jobs.push((async () => {
