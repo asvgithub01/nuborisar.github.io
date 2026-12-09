@@ -16,6 +16,13 @@ export class AudioSys {
     const nl = C.sampleRate * 2; this.noise = C.createBuffer(1, nl, C.sampleRate); const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nl; i++) nd[i] = Math.random() * 2 - 1;
     this.ready = true;
+    // sonidos grabados (CC0, ver assets/sfx/CREDITOS.txt): se cargan aparte; mientras no estén, suena la versión sintetizada
+    this.smp = {}; for (const f of SAMPLES) fetch('assets/sfx/' + f).then(r => r.arrayBuffer()).then(b => C.decodeAudioData(b)).then(b => { this.smp[f.split('.')[0]] = b; }).catch(() => { });
+  }
+  // reproduce una grabación (una al azar si se pasa una lista); devuelve false si aún no está cargada
+  sample(o, t, name, { rate = 1, vol = 1 } = {}) {
+    if (Array.isArray(name)) name = name[Math.random() * name.length | 0]; const b = this.smp && this.smp[name]; if (!b) return false;
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (0.94 + Math.random() * 0.12); const g = this.ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(o); s.start(t); return true;
   }
   setReverb(v) { if (this.ready) this.revGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.3); }
   listener(cam) {
@@ -110,6 +117,7 @@ export class AudioSys {
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
+const SAMPLES = ['monster_04.ogg', 'monster_07.ogg', 'monster_06.ogg', 'scream_01.ogg', 'scream_02.ogg', 'grunt_01.ogg', 'grunt_03.ogg', 'troll_01.ogg', 'hurt_02.ogg', 'hurt_03.ogg', 'eat_02.ogg', 'eat_04.ogg', 'animal.wav', 'melee.wav', 'nose.ogg', 'breath.ogg', 'snore.ogg'];
 const SFX = {
   step(A, o, t, p, R) { A.nz(o, t, 0.11, { type: 'bandpass', f: 900 + R() * 900, q: 0.7, vol: 0.5 }); A.nz(o, t + 0.02, 0.07, { type: 'highpass', f: 3000, vol: 0.18 }); A.osc(o, t, 0.08, { f: 90, f2: 50, vol: 0.35 }); },
   stepsoft(A, o, t, p, R) { A.nz(o, t, 0.09, { type: 'lowpass', f: 500 + R() * 200, vol: 0.35 }); },
@@ -122,23 +130,23 @@ const SFX = {
   drip(A, o, t, p, R) { const f = 900 + R() * 1400; A.osc(o, t, 0.09, { f, f2: f * 1.8, vol: 0.3 }); },
   click(A, o, t, p, R) { const n = 3 + (R() * 6 | 0), gap = 0.05 + R() * 0.06; for (let i = 0; i < n; i++) { A.nz(o, t + i * gap, 0.012, { type: 'bandpass', f: 2400 * p + R() * 500, q: 6, vol: 0.9, a: 0.001 }); A.osc(o, t + i * gap, 0.01, { f: 1500 * p, vol: 0.25, a: 0.001 }); } },
   farclick(A, o, t, p, R) { SFX.click(A, o, t, 0.8, R); },
-  sniff(A, o, t, p, R) { for (let i = 0; i < 3; i++) A.nz(o, t + i * 0.22, 0.14, { f: 1800, f2: 900, q: 1.5, vol: 0.25, a: 0.04 }); },
+  sniff(A, o, t, p, R) { if (A.sample(o, t, 'nose', { vol: 0.9 })) { A.sample(o, t + 0.45, 'nose', { rate: 1.1, vol: 0.7 }); return; } for (let i = 0; i < 3; i++) A.nz(o, t + i * 0.22, 0.14, { f: 1800, f2: 900, q: 1.5, vol: 0.25, a: 0.04 }); },
   // chillido: grito ronco de garganta que sube, se rompe y cae, con mucho aire
-  screech(A, o, t, p, R) { const d = 1.15 + R() * 0.35, f0 = (300 + R() * 60) * p; A.voice(o, t, d, { f: [[0, f0 * 0.7], [0.14, f0 * 1.5], [0.5, f0 * 1.75], [0.8, f0 * 1.2], [1, f0 * 0.6]], F: [[[[0, 800], [0.2, 1150], [1, 850]], 5, 1], [[[0, 1500], [0.25, 2100], [1, 1500]], 7, 0.8], [[[0, 3000], [1, 3300]], 6, 0.45]], rough: 58, depth: 0.85, vol: 0.75, breath: 0.6, a: 0.05, r: 0.3, jit: 0.09, sub: 0.7, drive: 7 });
+  screech(A, o, t, p, R) { if (A.sample(o, t, ['scream_01', 'scream_02'], { rate: 0.8 * p, vol: 1.1 })) { A.sample(o, t + 0.05, 'monster_07', { rate: 0.9 * p, vol: 0.7 }); return; } const d = 1.15 + R() * 0.35, f0 = (300 + R() * 60) * p; A.voice(o, t, d, { f: [[0, f0 * 0.7], [0.14, f0 * 1.5], [0.5, f0 * 1.75], [0.8, f0 * 1.2], [1, f0 * 0.6]], F: [[[[0, 800], [0.2, 1150], [1, 850]], 5, 1], [[[0, 1500], [0.25, 2100], [1, 1500]], 7, 0.8], [[[0, 3000], [1, 3300]], 6, 0.45]], rough: 58, depth: 0.85, vol: 0.75, breath: 0.6, a: 0.05, r: 0.3, jit: 0.09, sub: 0.7, drive: 7 });
     A.nz(o, t, d * 0.9, { f: 2600, f2: 3600, q: 1.2, vol: 0.16, a: 0.08 }); },
   farscreech(A, o, t, p, R) { SFX.screech(A, o, t, 0.7, R); },
   // gruñido de ataque: grave, de pecho, con el batido lento de la garganta y un golpe de aire al final
-  growl(A, o, t, p, R) { const d = 0.75 + R() * 0.3; A.voice(o, t, d, { f: [[0, 78], [0.3, 96], [1, 62]], F: [[[[0, 380], [0.4, 620], [1, 420]], 4, 1], [[[0, 950], [0.4, 1250], [1, 900]], 6, 0.55], [[[0, 2500], [1, 2300]], 6, 0.22]], rough: 27, depth: 0.9, vol: 0.9, breath: 0.35, a: 0.06, r: 0.2, jit: 0.1, sub: 0.8, drive: 6 });
+  growl(A, o, t, p, R) { if (A.sample(o, t, ['monster_04', 'monster_07'], { rate: 0.95, vol: 1.2 })) return; const d = 0.75 + R() * 0.3; A.voice(o, t, d, { f: [[0, 78], [0.3, 96], [1, 62]], F: [[[[0, 380], [0.4, 620], [1, 420]], 4, 1], [[[0, 950], [0.4, 1250], [1, 900]], 6, 0.55], [[[0, 2500], [1, 2300]], 6, 0.22]], rough: 27, depth: 0.9, vol: 0.9, breath: 0.35, a: 0.06, r: 0.2, jit: 0.1, sub: 0.8, drive: 6 });
     A.nz(o, t + d * 0.55, 0.3, { f: 900, f2: 500, q: 0.8, vol: 0.12, a: 0.08 }); },
   // alerta: gruñido corto e interrogante al oír algo, seguido de chasquidos de garganta
-  alert(A, o, t, p, R) { A.voice(o, t, 0.42, { f: [[0, 105 * p], [0.6, 150 * p], [1, 135 * p]], F: [[[[0, 450], [1, 650]], 4, 1], [[[0, 1100], [1, 1400]], 6, 0.5], [[[0, 2600], [1, 2600]], 6, 0.2]], rough: 33, depth: 0.8, vol: 0.7, breath: 0.4, a: 0.03, r: 0.14, jit: 0.08, sub: 0.6 });
+  alert(A, o, t, p, R) { if (A.sample(o, t, ['grunt_03', 'troll_01', 'grunt_01'], { rate: 0.85 * p, vol: 1.1 })) { for (let i = 0; i < 4; i++) { const d = 0.75 + i * (0.07 + R() * 0.03); A.nz(o, t + d, 0.012, { f: 2200 + R() * 500, q: 6, vol: 0.7, a: 0.001 }); } return; } A.voice(o, t, 0.42, { f: [[0, 105 * p], [0.6, 150 * p], [1, 135 * p]], F: [[[[0, 450], [1, 650]], 4, 1], [[[0, 1100], [1, 1400]], 6, 0.5], [[[0, 2600], [1, 2600]], 6, 0.2]], rough: 33, depth: 0.8, vol: 0.7, breath: 0.4, a: 0.03, r: 0.14, jit: 0.08, sub: 0.6 });
     for (let i = 0; i < 4; i++) { const d = 0.5 + i * (0.07 + R() * 0.03); A.nz(o, t + d, 0.012, { f: 2200 + R() * 500, q: 6, vol: 0.7, a: 0.001 }); A.osc(o, t + d, 0.01, { f: 1400, vol: 0.2, a: 0.001 }); } },
   // mordisco: chasquido de mandíbula y desgarro húmedo
-  bite(A, o, t, p, R) { A.nz(o, t, 0.03, { f: 1900, q: 3, vol: 0.9, a: 0.001 }); A.osc(o, t, 0.05, { f: 210, f2: 90, vol: 0.6, a: 0.001 }); A.nz(o, t + 0.05, 0.28, { f: 700, f2: 2400, q: 1.6, vol: 0.5, a: 0.05 }); for (let i = 0; i < 5; i++) A.nz(o, t + 0.07 + R() * 0.22, 0.02, { f: 900 + R() * 1800, q: 5, vol: 0.5, a: 0.001 });
+  bite(A, o, t, p, R) { if (A.sample(o, t, 'animal', { vol: 1 })) { A.sample(o, t + 0.08, ['eat_02', 'eat_04'], { rate: 0.8, vol: 1 }); return; } A.nz(o, t, 0.03, { f: 1900, q: 3, vol: 0.9, a: 0.001 }); A.osc(o, t, 0.05, { f: 210, f2: 90, vol: 0.6, a: 0.001 }); A.nz(o, t + 0.05, 0.28, { f: 700, f2: 2400, q: 1.6, vol: 0.5, a: 0.05 }); for (let i = 0; i < 5; i++) A.nz(o, t + 0.07 + R() * 0.22, 0.02, { f: 900 + R() * 1800, q: 5, vol: 0.5, a: 0.001 });
     A.voice(o, t + 0.02, 0.4, { f: [[0, 90], [1, 70]], F: [[[[0, 420], [1, 520]], 4, 1], [[[0, 1100], [1, 1000]], 6, 0.4]], rough: 31, depth: 0.9, vol: 0.5, breath: 0.3, sub: 0.8 }); },
   cstep(A, o, t, p, R) { A.nz(o, t, 0.05, { type: 'lowpass', f: 700, vol: 0.5 }); A.osc(o, t, 0.05, { f: 120, f2: 70, vol: 0.3 }); },
   // muerte: grito que se quiebra y se ahoga en un estertor húmedo
-  death(A, o, t, p, R) { A.voice(o, t, 1.0, { f: [[0, 420], [0.12, 520], [0.6, 260], [1, 120]], F: [[[[0, 950], [1, 600]], 5, 1], [[[0, 1900], [1, 1200]], 7, 0.7], [[[0, 3100], [1, 2600]], 6, 0.35]], rough: 50, depth: 0.85, vol: 0.75, breath: 0.6, a: 0.02, r: 0.25, jit: 0.1, sub: 0.7, drive: 7 });
+  death(A, o, t, p, R) { if (A.sample(o, t, ['hurt_02', 'hurt_03'], { rate: 0.7, vol: 1.2 })) { A.sample(o, t + 0.3, 'monster_06', { rate: 0.6, vol: 1 }); A.sample(o, t + 0.9, 'monster_04', { rate: 0.6, vol: 0.8 }); A.osc(o, t + 0.7, 0.3, { f: 75, f2: 32, vol: 0.9, a: 0.004 }); return; } A.voice(o, t, 1.0, { f: [[0, 420], [0.12, 520], [0.6, 260], [1, 120]], F: [[[[0, 950], [1, 600]], 5, 1], [[[0, 1900], [1, 1200]], 7, 0.7], [[[0, 3100], [1, 2600]], 6, 0.35]], rough: 50, depth: 0.85, vol: 0.75, breath: 0.6, a: 0.02, r: 0.25, jit: 0.1, sub: 0.7, drive: 7 });
     A.voice(o, t + 0.85, 1.5, { f: [[0, 110], [1, 48]], F: [[[[0, 480], [1, 330]], 4, 1], [[[0, 1100], [1, 800]], 6, 0.4]], rough: 19, depth: 1, vol: 0.5, breath: 0.6, a: 0.12, r: 0.9, jit: 0.12, sub: 0.9 });
     for (let i = 0; i < 7; i++) A.nz(o, t + 1 + R() * 1.1, 0.025, { f: 500 + R() * 900, q: 5, vol: 0.35, a: 0.002 }); A.osc(o, t + 0.7, 0.3, { f: 75, f2: 32, vol: 0.9, a: 0.004 }); A.nz(o, t + 0.7, 0.2, { type: 'lowpass', f: 450, vol: 0.6, a: 0.004 }); },
   moan(A, o, t, p, R) { A.osc(o, t, 3.5, { f: 150 + R() * 60, f2: 95, vol: 0.25, a: 1.2 }); A.osc(o, t, 3.5, { f: 157 + R() * 60, f2: 99, vol: 0.2, a: 1.4 }); },
@@ -157,7 +165,7 @@ const SFX = {
   // hacha cortando el aire
   swing(A, o, t, p, R) { A.whoosh(o, t, 0.3, { f: 280, f2: 1500 + R() * 400, q: 2.2, vol: 1.3 }); A.whoosh(o, t + 0.03, 0.24, { f: 1200, f2: 5200, q: 1.2, vol: 0.35 }); },
   // hachazo en carne: golpe sordo, filo que entra y crujido
-  hit(A, o, t, p, R) { A.osc(o, t, 0.14, { f: 120, f2: 42, vol: 1.2, a: 0.001 }); A.nz(o, t, 0.07, { type: 'lowpass', f: 2600, f2: 500, vol: 1, a: 0.001 }); A.nz(o, t + 0.01, 0.22, { f: 520, f2: 1700, q: 1.4, vol: 0.55, a: 0.02 });
+  hit(A, o, t, p, R) { if (A.sample(o, t, 'melee', { rate: 0.9, vol: 1.2 })) { A.osc(o, t, 0.14, { f: 120, f2: 42, vol: 1, a: 0.001 }); A.nz(o, t + 0.01, 0.22, { f: 520, f2: 1700, q: 1.4, vol: 0.4, a: 0.02 }); return; } A.osc(o, t, 0.14, { f: 120, f2: 42, vol: 1.2, a: 0.001 }); A.nz(o, t, 0.07, { type: 'lowpass', f: 2600, f2: 500, vol: 1, a: 0.001 }); A.nz(o, t + 0.01, 0.22, { f: 520, f2: 1700, q: 1.4, vol: 0.55, a: 0.02 });
     for (let i = 0; i < 4; i++) A.nz(o, t + 0.015 + R() * 0.09, 0.016, { f: 1500 + R() * 2600, q: 6, vol: 0.6, a: 0.001 }); A.nz(o, t + 0.12, 0.3, { f: 380, f2: 180, q: 0.7, vol: 0.3, a: 0.03 }); },
   // te muerden: impacto en el cuerpo y un quejido ahogado
   hurt(A, o, t, p, R) { A.osc(o, t, 0.16, { f: 95, f2: 40, vol: 1.1, a: 0.001 }); A.nz(o, t, 0.1, { type: 'lowpass', f: 1100, vol: 0.8, a: 0.001 }); A.nz(o, t + 0.02, 0.18, { f: 1400, f2: 500, q: 1, vol: 0.3, a: 0.01 });
@@ -180,6 +188,6 @@ const SFX = {
   boom(A, o, t) { A.nz(o, t, 3.5, { type: 'lowpass', f: 3000, f2: 40, vol: 3, a: 0.002 }); A.osc(o, t, 2.5, { f: 90, f2: 20, vol: 2.5, a: 0.002 }); },
   elevator(A, o, t) { A.osc(o, t, 6, { type: 'sawtooth', f: 48, f2: 62, vol: 0.35, a: 0.8 }); A.nz(o, t, 6, { f: 300, f2: 500, q: 2, vol: 0.3, a: 1 }); for (let i = 0; i < 10; i++) A.nz(o, t + i * 0.6, 0.05, { f: 2400, q: 4, vol: 0.4 }); },
   static1(A, o, t) { A.nz(o, t, 0.4, { type: 'highpass', f: 2000, vol: 0.5, a: 0.01 }); },
-  breath(A, o, t) { A.nz(o, t, 0.5, { f: 900, f2: 500, q: 1, vol: 0.25, a: 0.18 }); A.nz(o, t + 0.6, 0.6, { f: 600, f2: 400, q: 1, vol: 0.18, a: 0.2 }); },
+  breath(A, o, t, p, R) { if (A.sample(o, t, ['breath', 'snore'], { rate: 0.7, vol: 2.2 })) return; A.nz(o, t, 0.5, { f: 900, f2: 500, q: 1, vol: 0.25, a: 0.18 }); A.nz(o, t + 0.6, 0.6, { f: 600, f2: 400, q: 1, vol: 0.18, a: 0.2 }); },
   cough(A, o, t) { A.nz(o, t, 0.14, { f: 900, q: 1, vol: 0.8, a: 0.005 }); A.nz(o, t + 0.2, 0.18, { f: 750, q: 1, vol: 0.7, a: 0.005 }); },
 };

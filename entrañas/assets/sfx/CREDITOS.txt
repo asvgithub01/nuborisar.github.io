@@ -1,0 +1,3 @@
+Sonidos grabados de dominio publico (CC0), de OpenGameArt.org:
+- *.ogg: "80 CC0 creature SFX" de rubberduck - https://opengameart.org/content/80-cc0-creature-sfx
+- melee.wav, animal.wav: "3 Melee sounds" de qubodup (Iwan Gabovitch) - https://opengameart.org/content/3-melee-sounds
