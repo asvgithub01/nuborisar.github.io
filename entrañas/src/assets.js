@@ -9,7 +9,7 @@ const TEX = ['dark_rock_02', 'gravel_floor_02', 'decrepit_wallpaper', 'old_wood_
 const GLBS = ['Xbot'];
 
 export async function loadAll(renderer, onProgress) {
-  const total = MODELS.length + TEX.length * 3 + GLBS.length + 8; let done = 0;
+  const total = MODELS.length + TEX.length * 3 + GLBS.length + 9; let done = 0;
   const tick = () => onProgress(++done / total);
   const gl = new GLTFLoader(), tl = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -30,6 +30,12 @@ export async function loadAll(renderer, onProgress) {
   jobs.push((async () => {
     const [d, nr, r, buf] = await Promise.all([loadTex('assets/quad/diff.jpg', true), loadTex('assets/quad/nor.jpg'), loadTex('assets/quad/rough.jpg'), fetch('assets/quad/mesh.bin').then(x => x.arrayBuffer())]);
     for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.quad = { buf, tex: { d, n: nr, r } }; tick();
+  })());
+  // antebrazos, hacha y linterna en primera persona (modelos del usuario, Meshy): mallas y texturas preparadas con tools/glb-pack.mjs; el esqueleto de la mano se monta en hands.js
+  jobs.push((async () => {
+    const set3 = async (p) => { const [d, nr, r] = await Promise.all([loadTex('assets/fps/' + p + '_diff.jpg', true), loadTex('assets/fps/' + p + '_nor.jpg'), loadTex('assets/fps/' + p + '_rough.jpg')]); for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return { d, n: nr, r }; }, bin = (f) => fetch('assets/fps/' + f).then(x => x.arrayBuffer());
+    const [hand, handTex, hacha, hachaTex, linterna, linternaTex] = await Promise.all([bin('manos_mano_r.bin'), set3('manos_mat0'), bin('hacha_hacha.bin'), set3('hacha_mat0'), bin('lint_linterna.bin'), set3('lint_mat0')]);
+    A.fps = { hand, handTex, hacha, hachaTex, linterna, linternaTex }; tick();
   })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
   jobs.push((async () => {

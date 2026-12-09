@@ -68,7 +68,7 @@ export function buildDani(buf, tex) {
     const yb = yB(x), s = 1 - sm(yb - 0.0018, yb + 0.0006, y), m = 1 - sm(0.029, 0.04, ax), sg = 1 - sm(1.655, 1.7, y), lat = 1 - sm(0.04, 0.08, ax) * sm(1.64, 1.69, y);
     const wj = (m * s + (1 - m) * sg * lat) * sm(0, 0.055, z) * sm(1.615, 1.64, y + 0.2 * z);
     if (wj > 0) { const a = 0.2 * wj, dy = y - 1.722, dz = z - 0.015; M.jaw[i * 3 + 1] = dy * Math.cos(a) - dz * Math.sin(a) - dy; M.jaw[i * 3 + 2] = dy * Math.sin(a) + dz * Math.cos(a) - dz; }
-    mouth[i * 2] = s; mouth[i * 2 + 1] = (1 - sm(0.038, 0.047, ax)) * sm(0.025, 0.045, z);   // la sombra llega hasta las comisuras, que quedan más atrás
+    mouth[i * 2] = Math.min(s, 1 - 0.5 * sm(0.016, 0.028, ax) * (1 - sm(0.002, 0.008, yb - y))); mouth[i * 2 + 1] = (1 - sm(0.036, 0.044, ax)) * sm(0.025, 0.045, z);   // la sombra llega hasta las comisuras, que quedan más atrás
     // --- labios cerrados: la franja de dientes se aplasta en una línea y los labios la tapan
     const m2 = (1 - sm(0.035, 0.043, ax)) * sm(0.03, 0.07, z); if (m2 > 0) { const ym = yb + (YT - yb) * 0.3; let d = 0, f = 0;
       if (y > YT) d = (ym - YT) * Math.exp(-(y - YT) / 0.01); else if (y < yb) d = (ym - yb) * Math.exp(-(yb - y) / 0.01); else { d = ym - y; f = 1; }
@@ -103,7 +103,12 @@ export function buildDani(buf, tex) {
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 1, 8).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.5, metalness: 0.4 })); stick.frustumCulled = false; stick.visible = false;
   const g = new THREE.Group(); g.add(mesh); mesh.scale.setScalar(SCALE); g.add(stick);
   // tapas de camisa bajo los puños: al separar la mano de la correa queda un hueco por el que se veía la mochila
-  { const pm = new THREE.MeshStandardMaterial({ color: 0xaeb2ba, roughness: 1 }); pm.onBeforeRender = () => pm.color.setRGB(0.68, 0.7, 0.73).multiplyScalar(material.color.r); for (const h of HANDS) { const dx = h[0] - J.chest[0], dz = h[2] - J.chest[2], l = Math.hypot(dx, dz), k = 0.1 / l, p = new THREE.Mesh(new THREE.SphereGeometry(0.057, 12, 10), pm); p.scale.set(1, 1.3, 1); p.position.set(h[0] - dx * k - J.chest[0], h[1] - 0.01 - J.chest[1], h[2] - dz * k - J.chest[2]); B.chest.add(p); } }
+  { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d'); cx.fillStyle = '#c4c9cf'; cx.fillRect(0, 0, 64, 64); let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 260; i++) { cx.fillStyle = ['#8e9bab', '#a3adb9', '#e6e8ea', '#7f8c9c'][i % 4]; cx.beginPath(); cx.ellipse(rn() * 64, rn() * 64, 1 + rn() * 2.2, 0.7 + rn(), rn() * 3.14, 0, 6.3); cx.fill(); }
+    const pt = new THREE.CanvasTexture(cv); pt.colorSpace = THREE.SRGBColorSpace; pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.repeat.set(3, 2);
+    const pm = new THREE.MeshStandardMaterial({ map: pt, roughness: 1 }); pm.onBeforeRender = () => pm.color.copy(material.color);
+    HANDS.forEach((h, i) => { const dx = h[0] - J.chest[0], dz = h[2] - J.chest[2], l = Math.hypot(dx, dz), rad = [0.112, 0.094][i], p = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), pm);   // disco aplastado justo por debajo de la tela
+      p.scale.set(1, 1.25, 0.17); p.rotation.y = Math.atan2(dx, dz); p.position.set(dx / l * rad, h[1] - 0.01 - J.chest[1], dz / l * rad); B.chest.add(p); }); }
   const I = mesh.morphTargetInfluences, D = mesh.morphTargetDictionary, av = { g, mesh, bones: B, talk: 0, look: 0, fear: 0, camYaw: 0, mood: 0, walk: 0, wave: 0, reach: null, headYaw: 0 };
   let blinkT = 2, blink = 0; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   // brazo con dos huesos hacia un punto (coordenadas del modelo): el codo cae hacia abajo y hacia fuera

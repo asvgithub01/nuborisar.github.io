@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeHand, POSES, fpsMesh, setGlow, glowOn } from './hands.js';
 import { spawn, glowTex } from './assets.js';
 import { itemVisual } from './world.js';
 import { clamp, lerp } from './util.js';
@@ -26,20 +27,40 @@ export function makePlayer(G) {
       const v = Math.max(0, (hot * 0.6 + corona + rim - dip) * blot), k = (y * n + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.min(255, Math.pow(v, 1 / 2.2) * 255); im.data[k + 3] = 255; }
     cx.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.66, 0.12, 1.45); spot.map = cookie; spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; cam.add(spot, spot.target);
-  const pt = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); pt.position.set(-0.2, -0.1, -0.35); cam.add(pt); P.spot = spot; P.pt = pt;
+  const pt = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); pt.position.set(-0.13, 0.02, -0.6); cam.add(pt); P.spot = spot; P.pt = pt;
   // luz que rebota en lo que alumbras: un resplandor tenue alrededor, para que no sea un círculo recortado sobre negro
   const spill = new THREE.PointLight(0xfff1dc, 0, 7, 1.6); spill.position.set(0, -0.1, -1.2); cam.add(spill);
   // --- modelos en mano
   const vm = new THREE.Group(); cam.add(vm); P.vm = vm; const held = {};
   const prep = (o, len) => { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); const k = len / Math.max(s.x, s.y, s.z); const g = new THREE.Group(); o.position.sub(c); const inner = new THREE.Group(); inner.add(o); inner.scale.setScalar(k); g.add(inner); g.userData.inner = inner; g.traverse(m => { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; }); g.visible = false; vm.add(g); return g; };
-  held.flash = prep(spawn('vintage_flashlight'), 0.26); held.flash.position.set(-0.24, -0.2, -0.42); held.flash.userData.inner.rotation.set(0, -Math.PI / 2, 0);
+  // antebrazos de Dani: la izquierda lleva la luz (linterna o mechero) y la derecha el arma. Lo que llevan cuelga del ancla de la palma (coordenadas de la mano)
+  const HL = makeHand(true), HR = makeHand(false); for (const H of [HL, HR]) { H.g.traverse(o => { o.frustumCulled = false; }); H.g.visible = false; H.up = 0; vm.add(H.g); } P.hands = { L: HL, R: HR };
+  const hold = (H, o, p, r) => { o.position.set(p[0], p[1], p[2]); if (r) o.rotation.set(r[0], r[1], r[2]); H.grip.add(o); o.visible = false; o.traverse(m => { m.castShadow = false; m.frustumCulled = false; }); return o; };
+  held.flash = hold(HL, fpsMesh('linterna'), [-0.032, 0.063, -0.032]);
   held.lighter = prep(spawn('vintage_lighter'), 0.085); held.lighter.position.set(-0.2, -0.17, -0.38);
   const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(4, 1.8, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flame.scale.set(0.035, 0.07, 1); flame.position.set(0, 0.07, 0); held.lighter.add(flame);
-  held.hacha = prep(spawn('hatchet'), 0.42); held.hacha.position.set(0.26, -0.2, -0.45);
-  held.pistola = prep(spawn('service_pistol'), 0.24); held.pistola.position.set(0.2, -0.17, -0.42);
+  held.hacha = hold(HR, fpsMesh('hacha'), [-0.132, 0.114, -0.03]); held.hacha.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)));
+  { const m = spawn('service_pistol'), out = []; m.traverse(o => { if (o.isMesh && !/(pistol|slide|hammer|trigger)_a$/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent()); held.pistola = prep(m, 0.2); }   // el modelo trae dos pistolas y cargadores sueltos: solo una held.pistola.position.set(0.2, -0.17, -0.42);
   held.spray = prep(itemVisual('spray'), 0.2); held.spray.position.set(0.22, -0.2, -0.4);
   { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05, 0), W.rockMatI); held.piedra = prep(r, 0.1); held.piedra.position.set(0.22, -0.18, -0.4); }
+  for (const k of ['lighter', 'pistola', 'spray', 'piedra']) glowOn(held[k]);
+  { const up = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)));   // lo de arriba del objeto hacia el pulgar, su frente hacia los nudillos
+    hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.copy(up); hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
   P.held = held;
+  // dónde va cada mano en la vista: p = muñeca, F = hacia dónde apunta el antebrazo, T = hacia dónde queda el lado del pulgar, dev = giro de la muñeca, pose = cómo cierra los dedos
+  const VIEW = { flash: { p: [-0.2, -0.2, -0.36], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: -0.45, pose: 'tubo' }, lighter: { p: [-0.19, -0.2, -0.38], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: 0, pose: 'mango' },
+    hacha: { p: [0.17, -0.27, -0.44], F: [-0.45, 0.45, -0.75], T: [0.1, 1, 0.15], dev: 0, pose: 'mango' }, pistola: { p: [0.17, -0.2, -0.4], F: [-0.25, 0.3, -0.93], T: [0, 1, 0.1], dev: 0.3, pose: 'culata' },
+    spray: { p: [0.19, -0.22, -0.4], F: [-0.3, 0.3, -0.9], T: [0.1, 1, 0.1], dev: 0.2, pose: 'bote' }, piedra: { p: [0.2, -0.22, -0.4], F: [-0.35, 0.45, -0.8], T: [0.3, 0.9, 0.2], dev: 0, pose: 'pinza' } }; P.handView = VIEW;
+  const hF = new THREE.Vector3(), hT = new THREE.Vector3(), hX = new THREE.Vector3(), hZ = new THREE.Vector3(), hM = new THREE.Matrix4(), hQ = new THREE.Quaternion(), hE = new THREE.Euler(), hP = new THREE.Vector3();
+  // coloca la mano H según la vista c; rot = giro extra [x, y, z] alrededor del codo (golpes y retroceso)
+  const place = (H, c, dt, rot) => { H.up = Math.min(1, H.up + dt * 5); const e = 1 - (1 - H.up) * (1 - H.up); H.pose(POSES[c.pose], H.was === c ? Math.min(1, dt * 14) : 1); H.was = c; H.bones.hand.rotation.z = c.dev;
+    hF.set(c.F[0], c.F[1], c.F[2]).normalize(); hT.set(c.T[0], c.T[1], c.T[2]); hT.addScaledVector(hF, -hT.dot(hF)).normalize(); hX.copy(hT).multiplyScalar(H.mirror ? 1 : -1); hZ.crossVectors(hX, hF); H.g.quaternion.setFromRotationMatrix(hM.makeBasis(hX, hF, hZ));
+    H.g.position.set(c.p[0], c.p[1] - (1 - e) * 0.3, c.p[2]).addScaledVector(hF, -0.205);
+    if (rot) { hQ.setFromEuler(hE.set(rot[0], rot[1], rot[2])); hP.set(c.p[0] * 1.3, c.p[1] - 0.22, c.p[2] + 0.3); H.g.position.sub(hP).applyQuaternion(hQ).add(hP); H.g.quaternion.premultiply(hQ); } };
+  P.placeHands = (dt) => { setGlow(P.glowDbg || (P.flashOn ? 0.2 : P.lighterOn ? 0.14 : 0.035)); const sw = Math.sin(P.swing * Math.PI), st = 1 - P.swing, sm = (x) => x * x * (3 - 2 * x), chop = P.swing <= 0 ? 0 : st < 0.22 ? 0.4 * Math.sin(st / 0.22 * 1.5708) : st < 0.5 ? 0.4 - 1.25 * sm((st - 0.22) / 0.28) : -0.85 * (1 - sm((st - 0.5) / 0.5)), lw = P.flashOn ? 'flash' : (P.lighterOn && !P.nv ? 'lighter' : null), rw = P.weapon;
+    held.flash.visible = lw === 'flash'; held.lighter.visible = lw === 'lighter'; for (const w of ['hacha', 'pistola', 'spray', 'piedra']) held[w].visible = rw === w;
+    HL.g.visible = !!lw; if (lw) place(HL, VIEW[lw], dt); else HL.up = 0;
+    HR.g.visible = !!rw; if (rw) place(HR, VIEW[rw], dt, rw === 'hacha' ? [chop, -chop * 0.25, -chop * 0.2] : rw === 'pistola' ? [sw * 0.4, 0, 0] : rw === 'piedra' ? [-sw * 0.9, 0, 0] : rw === 'spray' ? [0, 0, 0] : null); else HR.up = 0; if (P.wasW !== rw) { P.wasW = rw; HR.up = 0; } };
 
   const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
   P.dir = () => fwd.set(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
@@ -108,9 +129,9 @@ export function makePlayer(G) {
     if (!G.selfie) {
       const bobY = Math.sin(P.bob * 2) * 0.035, bobX = Math.cos(P.bob) * 0.02;
       cam.position.set(P.pos.x, P.pos.y + P.eyeCur + bobY, P.pos.z); cam.rotation.order = 'YXZ'; cam.rotation.set(P.pitch + (Math.random() - 0.5) * P.shake * 0.08, P.yaw + (Math.random() - 0.5) * P.shake * 0.08, bobX * 0.4 + (Math.random() - 0.5) * P.shake * 0.05);
-      held.flash.visible = P.flashOn; held.lighter.visible = P.lighterOn && !P.nv; for (const w of ['hacha', 'pistola', 'spray', 'piedra']) held[w].visible = P.weapon === w;
+      P.placeHands(dt);
       vm.position.set(Math.cos(P.bob) * 0.008, Math.abs(Math.sin(P.bob)) * 0.01 - (P.crouch ? 0.02 : 0), 0); vm.visible = !P.nv;
-      const sw = Math.sin(P.swing * Math.PI); if (P.weapon === 'hacha') held.hacha.rotation.set(-sw * 1.3, sw * 0.5, -0.25 + sw * 0.3); if (P.weapon === 'pistola') held.pistola.rotation.set(sw * 0.5, 0, 0); if (P.weapon === 'piedra') held.piedra.position.z = -0.4 - sw * 0.2;
+
       // objetivo de interacción
       const d = P.dir(); let best = null, bs = 0; for (const it of W.inter) { if (!it.on) continue; tmp.copy(it.pos).sub(cam.position); const dist = tmp.length(); if (dist > (it.r || 2.1)) continue; const dot = tmp.normalize().dot(d); if (dot < (dist < 1 ? 0.6 : 0.88)) continue; const sc = dot - dist * 0.04; if (sc > bs) { bs = sc; best = it; } } P.target = P.frozen ? null : best;
     }

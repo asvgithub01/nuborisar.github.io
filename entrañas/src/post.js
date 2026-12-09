@@ -19,7 +19,7 @@ const FinalShader = {
       float g=h(uv*vec2(1920.0,1080.0)+fract(uTime)*91.7)-0.5;
       if(uNV>0.5){
         float lum=dot(col,vec3(0.5,0.6,0.2)); lum=pow(lum,0.62)*1.5;
-        float red=clamp((col.r-max(col.g,col.b)*1.6)*5.0,0.0,1.0);
+        vec3 c0=texture2D(tDiffuse,uv).rgb; float red=clamp((c0.r-max(c0.g,c0.b)*3.0-0.12)*5.0,0.0,1.0);   // solo rojo puro (los ojos): la piel y los bordes no cuentan
         vec3 nv=lum*vec3(0.62,1.0,0.7);
         nv+=g*0.22; nv*=0.86+0.14*sin(uv.y*900.0+uTime*8.0);
         col=mix(nv, vec3(1.0,0.08,0.05)*(0.6+red), red);
