@@ -125,16 +125,18 @@ export function buildDani(buf, tex) {
   av.tick = (dt, time) => {
     // andar: cada pie se apoya en un punto del suelo y el cuerpo avanza sobre él (dos huesos hacia el tobillo), al ritmo de la velocidad real
     { const wk = av.walk, gx = g.position.x, gz = g.position.z; let v = 0; if (lastX !== null && dt > 1e-4) v = Math.hypot(gx - lastX, gz - lastZ) / dt; lastX = gx; lastZ = gz; spd += ((v > 0.15 ? Math.min(v, 4) : 1.15 * wk) / SCALE - spd) * Math.min(1, dt * 6);
-      if (wk < 0.01) { hips.position.y = J.hips[1]; hips.rotation.set(0, 0, 0); for (const L of ['R', 'L']) { B['upLeg' + L].quaternion.identity(); B['leg' + L].quaternion.identity(); B['foot' + L].quaternion.identity(); } }
-      else { const stride = THREE.MathUtils.clamp(0.36 + 0.22 * spd, 0.3, 0.85); ph += dt * spd * 0.6 / stride * 6.2832;
-        hips.position.y = J.hips[1] + (-0.034 + 0.017 * Math.cos(ph * 2 + 0.6)) * wk; hips.rotation.set(0, Math.sin(ph) * 0.07 * wk, Math.cos(ph) * 0.025 * wk);
+      if (wk < 0.01) { hips.position.y = J.hips[1]; hips.position.x = J.hips[0]; hips.rotation.set(0, 0, 0); for (const L of ['R', 'L']) { B['upLeg' + L].quaternion.identity(); B['leg' + L].quaternion.identity(); B['foot' + L].quaternion.identity(); } }
+      else { const stride = THREE.MathUtils.clamp(0.44 + 0.2 * spd, 0.35, 0.9); ph += dt * spd * 0.6 / stride * 6.2832;
+        // la cadera baja lo justo para que la pierna llegue estirada al apoyar el talón, sube al pasar sobre el pie de apoyo y se carga hacia ese lado
+        const LL = LEG.R.a + LEG.R.b, drop = LL - Math.sqrt(LL * LL - stride * stride * 0.25), up = Math.cos(ph * 2 + 2.513);
+        hips.position.y = J.hips[1] - (0.01 + drop * (0.775 - 0.225 * up)) * wk; hips.position.x = J.hips[0] - 0.02 * Math.sin(ph - 0.31) * wk; hips.rotation.set(0, Math.sin(ph) * 0.09 * wk, Math.cos(ph) * 0.035 * wk);
         for (const L of ['R', 'L']) { const G2 = LEG[L], u = ((ph / 6.2832 + (L === 'R' ? 0 : 0.5)) % 1 + 1) % 1; let fz, lift = 0; if (u < 0.6) fz = 1 - 2 * u / 0.6; else { const t = (u - 0.6) / 0.4, e = t * t * (3 - 2 * t); fz = -1 + 2 * e; lift = Math.sin(Math.PI * t); }
           ta.copy(G2.off).applyQuaternion(hips.quaternion).add(hips.position);                                                    // cadera
-          tb.copy(G2.F).addScaledVector(bfv, fz * stride * 0.5 * wk); tb.y += lift * 0.085 * wk + Math.max(0, -fz - 0.55) * 0.05 * wk;   // tobillo
+          tb.copy(G2.F).addScaledVector(bfv, fz * stride * 0.5 * wk); tb.y += lift * 0.1 * wk + Math.max(0, -fz - 0.55) * 0.06 * wk;   // tobillo
           td.copy(tb).sub(ta); let d = td.length(); const max = (G2.a + G2.b) * 0.995; if (d > max) d = max; td.normalize(); const ca = THREE.MathUtils.clamp((G2.a * G2.a + d * d - G2.b * G2.b) / (2 * G2.a * d), -1, 1);
           tc.copy(bfv).addScaledVector(td, -bfv.dot(td)).normalize(); tc.multiplyScalar(Math.sqrt(1 - ca * ca)).addScaledVector(td, ca);       // muslo
           td.multiplyScalar(d).addScaledVector(tc, -G2.a).normalize();                                                                // espinilla
-          qa.setFromUnitVectors(G2.u0, tc); qb.setFromUnitVectors(G2.l0, td); qc.setFromAxisAngle(brv, (lift * 0.3 + Math.max(0, -fz - 0.4) * 0.7 - Math.max(0, fz - 0.6) * 0.5) * wk);
+          qa.setFromUnitVectors(G2.u0, tc); qb.setFromUnitVectors(G2.l0, td); qc.setFromAxisAngle(brv, (lift * 0.35 + Math.max(0, -fz - 0.35) * 0.8 - Math.max(0, fz - 0.55) * 0.75) * wk);
           B['upLeg' + L].quaternion.copy(hips.quaternion).invert().multiply(qa); B['leg' + L].quaternion.copy(qa).invert().multiply(qb); B['foot' + L].quaternion.copy(qb).invert().multiply(qc); } } }
     // brazos: el que sujeta el palo de selfie se estira hacia la cámara; el otro saluda o gesticula al hablar, y con miedo no suelta la correa
     for (const L of ['R', 'L']) { const A = ARM[L], holds = av.reach && av.reach.side === L; let on = 0;
@@ -143,8 +145,8 @@ export function buildDani(buf, tex) {
       else if (L === 'R' && av.talk > 0 && av.mood < 0.4 && Math.sin(time * 0.9 + 1) > -0.2) { on = 1; A.goal.copy(A.Wr).addScaledVector(brv, A.out * (0.1 + 0.05 * Math.sin(time * 2.3))).addScaledVector(bfv, 0.13); A.goal.y += 0.03 + 0.06 * Math.sin(time * 3.1); }
       A.w += (on - A.w) * Math.min(1, dt * 5); armIK(A, dt); }
     const br = Math.sin(time * (1.6 + av.fear * 2.5)); av.mood += (Math.max(av.fear, av.base || 0) - av.mood) * Math.min(1, dt * 3);
-    chest.rotation.set(av.mood * 0.06 + br * 0.012 + 0.05 * av.walk, Math.sin(time * 0.7) * 0.03 - Math.sin(ph) * 0.11 * av.walk, -Math.cos(ph) * 0.03 * av.walk);
-    head.rotation.set(Math.sin(time * 2.1) * 0.035 + av.talk * Math.sin(time * 9) * 0.03 + av.fear * Math.sin(time * 31) * 0.008 + av.mood * 0.04, THREE.MathUtils.clamp(Math.sin(time * 1.3) * 0.07 + av.look * 0.85 + av.camYaw + av.headYaw, -1.05, 1.05), Math.sin(time * 0.9) * 0.03);
+    chest.rotation.set(av.mood * 0.06 + br * 0.012 + (0.085 + 0.014 * Math.cos(ph * 2 + 3.4)) * av.walk, Math.sin(time * 0.7) * 0.03 - Math.sin(ph) * 0.15 * av.walk, -Math.cos(ph) * 0.045 * av.walk);   // al andar: algo echado hacia delante por la mochila y los hombros al contrario que la cadera
+    head.rotation.set(-0.06 * av.walk + Math.sin(time * 2.1) * 0.035 + av.talk * Math.sin(time * 9) * 0.03 + av.fear * Math.sin(time * 31) * 0.008 + av.mood * 0.04, THREE.MathUtils.clamp(Math.sin(time * 1.3) * 0.07 + av.look * 0.85 + av.camYaw + av.headYaw + Math.sin(ph) * 0.07 * av.walk, -1.05, 1.05), Math.sin(time * 0.9) * 0.03 + Math.cos(ph) * 0.02 * av.walk);
     blinkT -= dt; if (blinkT < 0) { blinkT = (av.fear ? 1.2 : 2.4) + Math.random() * 2.6; blink = 0.16; } blink = Math.max(0, blink - dt);
     const jaw = av.talk * (0.12 + 0.5 * Math.abs(Math.sin(time * 13) * Math.sin(time * 7.3))) + av.mood * 0.12;
     I[D.jaw] = jaw; uJaw.value = jaw; I[D.close] = 0.12 + av.mood * 0.88 - av.talk * 0.1; I[D.sad] = av.mood; I[D.brow] = av.mood; I[D.blink] = blink > 0 ? Math.sin(blink / 0.16 * Math.PI) : -0.35 * av.mood;
