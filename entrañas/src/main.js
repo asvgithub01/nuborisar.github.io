@@ -169,9 +169,11 @@ function fearTick(dt) { const P = G.player, W = G.world; scareCd -= dt; const fl
   // recién caído: no para de hablar solo, aterrado
   if (!G.test && calmN < SCARED.caida.length) { calmT -= dt; if (calmT <= 0 && !G.selfie && !G.enemies.hunting) { calmT = 16 + calmN * 9; calmN++; G.scare(0.9, 'caida'); } }
   // cuerpos colgados: al verlos de cerca con luz por primera vez (o al toparse con uno a oscuras)
-  const lit = P.flashOn || P.lighterOn, d = P.dir(); for (const b of W.bodies || []) { if (!b.u) continue; const dx = b.x - P.pos.x, dz = b.z - P.pos.z, l = Math.hypot(dx, dz); if (l > 9) continue;
-    const see = (lit && l < 8 && (dx * d.x + dz * d.z) / (l || 1) > 0.75 && W.navLine(P.pos.x, P.pos.z, b.x, b.z)) || l < 1.3; if (!see) continue; G.fear = Math.max(G.fear, 1 - l * 0.06);
-    if (!seenBody.has(b)) { seenBody.add(b); G.audio.play('sting', { vol: 0.55 }); P.shake = Math.max(P.shake, 0.5); G.scare(1, 'colgado', true); } } }
+  const d = P.dir(), dl = Math.hypot(d.x, d.z) || 1; for (const b of W.bodies || []) { if (!b.u) continue; const dx = b.x - P.pos.x, dz = b.z - P.pos.z, l = Math.hypot(dx, dz); if (l > 20) continue;
+    const cs = (dx * d.x + dz * d.z) / ((l || 1) * dl), k = Math.max(0, l - 1) / (l || 1), flare = (P.flares || []).some((f) => Math.hypot(f.m.position.x - b.x, f.m.position.z - b.z) < 8);
+    const lit = (P.flashOn && l < 16 && cs > 0.72) || (P.lighterOn && l < 5.5) || (P.nv && l < 14) || (flare && l < 18);
+    const see = (lit && cs > 0.55 && W.navLine(P.pos.x, P.pos.z, P.pos.x + dx * k, P.pos.z + dz * k)) || l < 1.3; if (!see) continue; G.fear = Math.max(G.fear, 1 - l * 0.03);
+    if (!seenBody.has(b) && !G.selfie && !G.enemies.hunting) { seenBody.add(b); G.audio.play('sting', { vol: 0.55 }); P.shake = Math.max(P.shake, 0.5); G.scare(1, 'colgado', true); } } }
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
 G.vlogQ = []; G.queueVlog = (id, delay = 2) => { if (G.flags['vlog_' + id] || G.vlogQ.some(q => q.id === id)) return; G.vlogQ.push({ id, t: delay }); };
 function vlogTick(dt) { const q = G.vlogQ[0]; if (!q || G.selfie) return; q.t -= dt; if (q.t > 0 || G.enemies.hunting || (G.enemies.nearest ?? 99) < 6 || !G.player.alive) return; G.vlogQ.shift(); if (!G.flags['vlog_' + q.id]) G.vlog(q.id); }
