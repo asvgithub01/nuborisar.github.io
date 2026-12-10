@@ -12,6 +12,9 @@ const OX = (rot(RAW.pelvis)[0] + rot(RAW.chest)[0] + rot(RAW.neck)[0]) / 3, OZ =
 const FEET_Z = -0.5;
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
+// posturas de espera (quieta, escuchando) y de muerte: C.iv y C.dv eligen cuál
+export const IDLE = [{ up: 1 }, { up: 0 }, { up: 0, cr: 1 }, { up: 0.5 }, { up: 0, curl: 0.5 }, { up: 0.3, cr: 0.6 }];
+export const DEAD = [{ curl: 1, roll: 0.3, pitch: 0.1, y: -0.03 }, { roll: 1.5, y: 0.14, h: 0.75 }, { curl: 1, roll: 1.5, y: 0.2, h: 0.6 }, { curl: 1, roll: 3.14, y: 0.95, h: 0 }, { cr: 1, roll: 0.12, pitch: 0.16, y: -0.3 }, { curl: 0.55, roll: 1.25, y: 0.12, h: 0.7 }];
 let shared;
 function build() {
   if (shared) return shared; const { pos, uv, idx, n } = parseMesh(A.quad.buf), tex = A.quad.tex, R = A.quad.rig, NB = R.bones.length, an = new Float32Array(A.quad.anim), sk = new Uint8Array(A.quad.skin);
@@ -41,7 +44,7 @@ export function makeCreature() {
   const g = new THREE.Group(), piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(0, 0.04, FEET_Z); inner.position.set(-OX, -0.04, -OZ - FEET_Z); inner.rotation.y = YAW; inner.add(mesh); piv.add(inner); g.add(piv);
   // ojos (solo visibles en infrarrojo), anclados a la cabeza
   const eyes = [], head = bones[BN.Cabeza]; for (const k of ['eyeL', 'eyeR']) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), S.eyeMat); e.position.fromArray(RAW[k]); head.worldToLocal(e.position); head.add(e); e.visible = false; eyes.push(e); }
-  const C = { g, mesh, bones, eyes, anim: 'idle', up: 1, u: 1, speed: 0, ph: Math.random() * 6.28, hunch: 0.5, lunge: 0, tilt: 0, reach: 0, look: 0, squat: 0, sq: 0, mouth: 0, die: 0, dd: 0, one: null, root: 0, pw: Math.random() * 200, pg: Math.random() * 20 };
+  const C = { g, mesh, bones, eyes, anim: 'idle', up: 1, u: 1, speed: 0, ph: Math.random() * 6.28, hunch: 0.5, lunge: 0, tilt: 0, reach: 0, look: 0, squat: 0, sq: 0, mouth: 0, die: 0, dd: 0, one: null, root: 0, pw: Math.random() * 200, pg: Math.random() * 20, iv: 0, dv: 0, iw: 0 };
   const P0 = new Float32Array(NB * 7), P1 = new Float32Array(NB * 7); let lastX = null, lastZ = 0;
   // fotograma t (con decimales) de una animación; en bucle el último fotograma es igual al primero
   const samp = (name, t, loop, out) => { const c = S.CL[name], a = S.an; let f = loop ? ((t % (c.n - 1)) + c.n - 1) % (c.n - 1) : clamp(t, 0, c.n - 1); const f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), k = f - f0, o0 = (c.o + f0) * NB * 7, o1 = (c.o + f1) * NB * 7;
@@ -55,13 +58,13 @@ export function makeCreature() {
   C.tick = (dt, time) => {
     const gx = g.position.x, gz = g.position.z; if (lastX !== null && dt > 1e-4) { const sp = Math.min(9, Math.hypot(gx - lastX, gz - lastZ) / dt); C.speed += (sp - C.speed) * Math.min(1, dt * 8); } lastX = gx; lastZ = gz; if (C.fixSpeed !== undefined) C.speed = C.fixSpeed;
     C.sq += (C.squat - C.sq) * Math.min(1, dt * 3.5); C.dd += (C.die - C.dd) * Math.min(1, dt * 3.2);
-    const sq = C.sq, dd = C.dd, rise = clamp(C.lunge * 1.2 + C.reach, 0, 1), ut = C.die ? 0 : Math.max(C.up, rise) * (1 - sq);
+    const sq = C.sq, dd = C.dd, IV = IDLE[C.iv] || IDLE[0], DV = DEAD[C.dv] || DEAD[0], rise = clamp(C.lunge * 1.2 + C.reach, 0, 1), ut = C.die ? 0 : Math.max(C.up * IV.up, rise) * (1 - sq); C.iw += ((C.die || rise > 0 || C.speed > 0.3 ? 0 : C.up * (1 - sq)) - C.iw) * Math.min(1, dt * 3);
     C.u += clamp(ut - C.u, -dt * (C.die ? 5 : 1.7), dt * (rise > 0 ? 4 : 1.05)); const U = C.u; C.root = 0;
     {
       // andar (acecho) y correr (galope) según la velocidad; parado se queda a medio paso respirando
       const wg = sm((C.speed - 1.9) / 1.6); C.pw += dt * 30 * C.speed / 0.8; C.pg += dt * 30 * Math.max(0.7, C.speed / 4.6);
       samp('acecho', C.pw, true, P0); if (wg > 0) { samp('galope', C.pg, true, P1); blend(P0, P1, wg); }
-      const low = Math.max(sq, dd); if (low < 1) { samp('agachado', 0, false, P1); blend(P0, P1, clamp((C.hunch - 0.5) * 0.9, 0, 0.7) * (1 - low)); } { const cur = Math.max(sq, dd * dd * (3 - 2 * dd)); if (cur > 0) { samp('dormido', 0, false, P1); blend(P0, P1, cur); } }   // muerto: se encoge sobre las cuatro patas, hecho un ovillo
+      const low = Math.max(sq, dd), fl = dd * dd * (3 - 2 * dd); { const w = Math.max(clamp((C.hunch - 0.5) * 0.9, 0, 0.7) * (1 - low), (IV.cr || 0) * C.iw, (DV.cr || 0) * fl); if (w > 0) { samp('agachado', 0, false, P1); blend(P0, P1, w); } } { const cur = Math.max(sq, fl * (DV.curl || 0), (IV.curl || 0) * C.iw); if (cur > 0) { samp('dormido', 0, false, P1); blend(P0, P1, cur); } }
       const o = C.one; if (o) { o.t += dt * 30 * o.rate; const fw = samp(o.clip, o.f0 + o.t, false, P1); C.root = fw - o.fw; o.fw = fw; blend(P0, P1, clamp(Math.min(o.t / 4, (o.len - o.t) / 6), 0, 1) * (1 - dd)); if (o.t >= o.len) C.one = null; }
       // ponerse de pie: U recorre la animación hasta que se endereza; ya erguida se mece con el tramo final; al abalanzarse (escenas) se echa hacia delante
       if (U > 0.001) { samp('levantar', U * 61 + (U > 0.97 ? 11 + 11 * Math.sin(time * 0.9 + C.ph) : 0) - 14 * clamp(C.lunge, 0, 1), false, P1); blend(P0, P1, sm(U / 0.12)); }
@@ -73,7 +76,7 @@ export function makeCreature() {
       if (C.mouth) bones[BN.Mandibula].quaternion.multiply(_q.setFromAxisAngle(AXX, C.mouth * 0.5));
       // se alza sobre las patas traseras mientras se funde con el modelo de pie; muerto, vuelca de lado
       // muerto: se vence un poco hacia un lado (C.side) mientras se encoge, con un pequeño rebote
-      const fall = dd * dd * (3 - 2 * dd), bounce = Math.sin(Math.min(1, dd * 1.15) * Math.PI) * 0.05 * (1 - dd); piv.rotation.set(fall * 0.1, 0, (C.side || 1) * fall * 0.3); piv.position.y = 0.04 - fall * 0.03 + bounce * 0.5;
+      const fall = dd * dd * (3 - 2 * dd), bounce = Math.sin(Math.min(1, dd * 1.15) * Math.PI) * 0.05 * (1 - dd); const sd = C.side || 1, ro = fall * DV.roll; piv.rotation.set(fall * (DV.pitch || 0), 0, sd * ro); piv.position.y = 0.04 + fall * DV.y + bounce * 0.5; piv.position.x = sd * Math.sin(ro) * (DV.h || 0);
     }
   };
   C.showEyes = () => eyes.forEach((e) => e.visible = false);   // ojos rojos quitados: no caían en su sitio sobre el modelo

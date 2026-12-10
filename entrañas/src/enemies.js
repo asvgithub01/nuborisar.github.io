@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { makeCreature } from './quad.js';
 export { makeCreature };
+const IVS = [1, 3, 4, 5];
 
 export function makeEnemies(G) {
   const W = G.world, AU = G.audio, E = { list: [] }, tmp = new THREE.Vector3();
   E.spawn = (id, x, z, opt = {}) => {
-    const C = makeCreature(); C.g.position.set(x, W.floorY(x, z), z); C.g.rotation.y = opt.rot ?? Math.random() * 6.28; G.scene.add(C.g);
+    const C = makeCreature(); C.iv = IVS[Math.random() * 4 | 0]; C.g.position.set(x, W.floorY(x, z), z); C.g.rotation.y = opt.rot ?? Math.random() * 6.28; G.scene.add(C.g);
     const e = { id, C, pos: C.g.position, state: opt.sleep ? 'sleep' : 'wander', hp: 100, home: { x, z }, mode: opt.mode || (Math.random() < 0.5 ? 'circle' : 'still'), cr: opt.r || 2.6 + Math.random() * 1.4, ca: Math.random() * 6.28, cdir: Math.random() < 0.5 ? 1 : -1, heard: new THREE.Vector3(x, 0, z), path: null, pi: 0, target: new THREE.Vector3(x, 0, z), t: 0, clickT: 2 + Math.random() * 5, stepT: 0, ph0: Math.random() * 6.28, repath: 0, alert: 0, speed: 0, atkT: 0, hitDone: false, stuck: 0 };
     C.up = C.u = 0; if (opt.sleep) { C.hunch = 1.1; C.squat = C.sq = 1; }
     // escondido: colgado del techo boca abajo o agazapado contra la pared, quieto y callado hasta que pasas cerca o haces ruido
@@ -88,7 +89,7 @@ export function makeEnemies(G) {
         case 'wander': {
           C.hunch = 0.5; e.murT = (e.murT ?? 4 + Math.random() * 10) - dt; if (e.murT <= 0) { e.murT = 9 + Math.random() * 14; AU.play('murmur', { pos: e.pos, p: 0.9 + Math.random() * 0.2 }); }
           if (e.path) { C.up = 0; C.tilt = 0; e.stand = undefined; if (follow(e, dt, e.back ? 1.7 : 1.1)) { e.path = null; e.back = false; if (e.mode !== 'circle' || Math.random() < 0.22 || !ring(e)) e.t = 2 + Math.random() * 4; } }
-          else { if (e.stand === undefined) { e.stand = Math.random() < (e.mode === 'still' ? 0.3 : 0.5); if (e.stand) e.clickT = Math.min(e.clickT, 0.6 + Math.random()); }
+          else { if (e.stand === undefined) { e.stand = Math.random() < (e.mode === 'still' ? 0.3 : 0.5); C.iv = IVS[Math.random() * 4 | 0]; if (e.stand) e.clickT = Math.min(e.clickT, 0.6 + Math.random()); }
             C.up = e.stand ? 1 : 0; C.tilt = e.stand ? Math.sin(time * 1.9 + e.ph0) * 0.4 : 0; C.look = e.stand ? Math.sin(time * 0.9 + e.ph0) * 0.5 : 0;
             if (e.t <= 0) { if (Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) > e.cr + 2.5) { e.back = goto(e, e.home.x, e.home.z); if (!e.back) { e.path = null; e.home.x = e.pos.x; e.home.z = e.pos.z; } }
               else if (e.mode !== 'circle' || !ring(e)) { e.t = 4 + Math.random() * 6; e.stand = undefined; } } }
