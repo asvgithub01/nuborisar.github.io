@@ -177,7 +177,24 @@ G.onKill = (by) => { G.fear = Math.max(G.fear, 0.9); if (!killQ) killQ = { by, t
 function killTick(dt) { if (!killQ) return; killQ.t -= dt; if (killQ.t > 0 || G.selfie || G.enemies.hunting || !G.player.alive) { if (killQ.t < -40) killQ = null; return; }
   const L = KILLED[killQ.by] || KILLED.tiro, key = 'kl_' + killQ.by, i = G.flags[key] || 0, many = killQ.n > 1; G.flags[key] = i + 1; killQ = null; scareCd = 9;
   G.bark(many ? 'Más de una. Me he cargado a más de una de golpe. No… no me lo creo. Sigo vivo.' : L[i % L.length]); }
-function fearTick(dt) { killTick(dt); const P = G.player, W = G.world; scareCd -= dt; const floor = G.enemies.hunting ? 0.85 : 0.3; G.fear = Math.max(floor, G.fear - dt * 0.035);
+/* modo construcción: la trampa equipada se ve en verde (o rojo si no cabe) donde miras; clic la coloca */
+const BUILD = { trampa_estacas: 'estacas', trampa_latas: 'latas', trampa_dinamita: 'dinamita' };
+G.buildEnd = () => { if (G.build) { G.scene.remove(G.build.g); G.build = null; } };
+G.buildStart = (id) => { const same = G.build && G.build.id === id; G.buildEnd(); if (same || !G.inv.has(id)) return;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x40ff70, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }), g = new THREE.Group(), type = BUILD[id], add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  if (type === 'estacas') { add(new THREE.PlaneGeometry(2.1, 1.5), 0, 0.03, 0).rotation.x = -Math.PI / 2; for (const [x, z] of G.inv.STAKES) add(new THREE.ConeGeometry(0.03, 0.55, 6), x, 0.25, z); }
+  else { const h = type === 'dinamita' ? 0.3 : 0.5; add(new THREE.CylinderGeometry(0.025, 0.025, h, 6), -0.9, h / 2, 0); add(new THREE.CylinderGeometry(0.025, 0.025, h, 6), 0.9, h / 2, 0); add(new THREE.BoxGeometry(1.8, 0.015, 0.015), 0, h * 0.8, 0); add(new THREE.PlaneGeometry(1.8, 1.1), 0, 0.03, 0).rotation.x = -Math.PI / 2; add(new THREE.BoxGeometry(0.2, 0.14, 0.14), 0, type === 'dinamita' ? 0.08 : h * 0.8 - 0.14, 0); }
+  G.scene.add(g); G.build = { id, type, g, mat, rot: 0, yaw: 0, ok: false, pos: new THREE.Vector3() }; G.player.weapon = null; G.toast('CLIC: colocar · R o rueda: girar · ESC o clic derecho: guardar'); };
+G.buildCycle = () => { const ids = Object.keys(BUILD).filter((k) => G.inv.has(k)); if (!ids.length) { G.toast('No llevas trampas'); return; } const i = G.build ? ids.indexOf(G.build.id) : -1; if (i >= ids.length - 1) G.buildEnd(); else G.buildStart(ids[i + 1]); };
+G.buildPlace = () => { const b = G.build; if (!b) return; if (!b.ok) { G.audio.play('locked', { vol: 0.4 }); G.toast('Aquí no cabe'); return; }
+  const p = b.pos.clone(), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw), wire = b.type !== 'estacas'; G.inv.take(b.id);
+  G.inv.placeTrap(b.type, p, false, wire && new THREE.Vector3(p.x - rx * 0.9, 0, p.z - rz * 0.9), wire && new THREE.Vector3(p.x + rx * 0.9, 0, p.z + rz * 0.9), b.yaw); G.toast('Trampa colocada'); if (!G.inv.has(b.id)) G.buildEnd(); };
+function buildTick() { const b = G.build; if (!b) return; const P = G.player, W = G.world; if (!G.inv.has(b.id) || !P.alive || G.selfie || P.weapon) { G.buildEnd(); return; }
+  const d = P.dir(), hl = Math.hypot(d.x, d.z) || 1, dist = d.y < -0.05 ? clamp(P.eyeCur * hl / -d.y, 1.2, 4.5) : 4.5, x = P.pos.x + d.x / hl * dist, z = P.pos.z + d.z / hl * dist, rx = Math.cos(P.yaw + b.rot), rz = -Math.sin(P.yaw + b.rot);
+  b.yaw = P.yaw + b.rot; b.pos.set(x, W.floorY(x, z), z);
+  b.ok = W.navOk(x, z) && !W.blocked(x, z, 0.25) && W.navLine(P.pos.x, P.pos.z, x, z) && !W.blocked(x - rx * 0.9, z - rz * 0.9, 0.1) && !W.blocked(x + rx * 0.9, z + rz * 0.9, 0.1) && !G.traps.some((t) => !t.dead && Math.hypot(t.pos.x - x, t.pos.z - z) < 0.9);
+  b.g.position.copy(b.pos); b.g.rotation.y = b.yaw; b.mat.color.setHex(b.ok ? 0x40ff70 : 0xff4030); }
+function fearTick(dt) { killTick(dt); buildTick(); const P = G.player, W = G.world; scareCd -= dt; const floor = G.enemies.hunting ? 0.85 : 0.3; G.fear = Math.max(floor, G.fear - dt * 0.035);
   // recién caído: no para de hablar solo, aterrado
   if (!G.test && calmN < SCARED.caida.length) { calmT -= dt; if (calmT <= 0 && !G.selfie && !G.enemies.hunting) { calmT = 16 + calmN * 9; calmN++; G.scare(0.9, 'caida'); } }
   // cuerpos colgados: al verlos de cerca con luz por primera vez (o al toparse con uno a oscuras)
@@ -199,7 +216,7 @@ G.camp = async () => {
 function save() {
   const P = G.player, W = G.world; if (G.test) return;
   const s = { v: 1, variant: G.variant, pos: [P.pos.x, P.pos.z], yaw: P.yaw, health: P.health, batt: P.batt, phone: P.phone, weapon: P.weapon, bites: P.bites, upg: P.upg, inv: G.inv.items, flags: G.flags, taken: [...G.taken], notes: G.notesRead, vlogs: G.vlogs, objective: G.objective,
-    dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z, ...(t.a ? [t.a.x, t.a.z, t.b.x, t.b.z] : [])]) };
+    dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z, ...(t.a ? [t.a.x, t.a.z, t.b.x, t.b.z] : [null, null, null, null, t.yaw])]) };
   localStorage.setItem('edlt_save', JSON.stringify(s));
 }
 function applySave(s) {
@@ -212,7 +229,7 @@ function applySave(s) {
   for (const z of W.zones) z.done = Math.hypot(z.x - P.pos.x, z.z - P.pos.z) < 60 && (G.flags['zone_' + z.id] || false);
   if (G.flags.first) { G.flags.first = false; spawnFirst(); } if (s.secret && !s.dead.includes('specimen')) { const e = G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: !G.flags.cell, rot: 3 }); }
   for (const e of G.enemies.list) if (s.dead.includes(e.id)) G.enemies.kill(e);
-  for (const [type, x, y, z, ax, az, bx, bz] of s.traps) G.inv.placeTrap(type, new THREE.Vector3(x, y, z), true, ax != null && new THREE.Vector3(ax, 0, az), ax != null && new THREE.Vector3(bx, 0, bz));
+  for (const [type, x, y, z, ax, az, bx, bz, yw] of s.traps) G.inv.placeTrap(type, new THREE.Vector3(x, y, z), true, ax != null && new THREE.Vector3(ax, 0, az), ax != null && new THREE.Vector3(bx, 0, bz), yw ?? 0);
   G.setObjective(s.objective || 'Encuentra una salida');
 }
 
@@ -257,20 +274,23 @@ addEventListener('keydown', (e) => {
     case 'KeyE': if (G.carry) fixEnd(); else if (P.target) interact(P.target); break;
     case 'KeyF': P.setLight('flash'); break;
     case 'KeyG': P.setLight('lighter'); break;
-    case 'KeyR': P.reload(); break;
+    case 'KeyR': if (G.build) G.build.rot += Math.PI / 4; else P.reload(); break;
+    case 'KeyT': G.buildCycle(); break;
     case 'KeyH': case 'F1': e.preventDefault(); pause(true); break;
     case 'KeyC': case 'ControlLeft': P.crouch = !P.crouch; break;
     case 'KeyQ': if (P.phone > 0) { P.nv = !P.nv; G.audio.play('beep'); } else G.toast('El móvil no tiene batería'); break;
     case 'KeyV': if (G.player.phone <= 3) G.toast('El móvil no tiene batería'); else if (G.enemies.hunting) G.toast('Ahora no. Te están cazando.'); else if (G.vlogQ.length) G.vlogQ[0].t = 0; else G.vlog('free'); break;
     case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break; case 'Digit5': if (G.inv.has('bengala')) P.equip('bengala'); break; case 'Digit6': if (G.inv.has('escopeta')) P.equip('escopeta'); break;
-    case 'Escape': pause(true); break;
+    case 'Escape': if (G.build) G.buildEnd(); else pause(true); break;
   }
 });
 addEventListener('keyup', (e) => { inp.keys[e.code] = false; });
 addEventListener('blur', () => { inp.keys = {}; });
 initTouch(G, inp); initFullscreen($('bfull'), $('bfull2'));
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === $('c')) { inp.mx += e.movementX; inp.my += e.movementY; } });
-$('c').addEventListener('mousedown', (e) => { if (G.state !== 'play') return; if (document.pointerLockElement !== $('c')) { G.lock(); return; } if (e.button === 0) G.player.attack(); });
+$('c').addEventListener('mousedown', (e) => { if (G.state !== 'play') return; if (document.pointerLockElement !== $('c')) { G.lock(); return; } if (e.button === 2 && G.build) { G.buildEnd(); return; } if (e.button === 0) G.player.attack(); });
+$('c').addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('wheel', (e) => { if (G.build && G.state === 'play') G.build.rot += Math.sign(e.deltaY) * Math.PI / 8; }, { passive: true });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== $('c') && G.state === 'play' && !G.inv.isOpen && !G.noAutoPause) pause(true); });
 function pause(on) { if (on && G.state === 'play') { G.state = 'pause'; $('pause').classList.remove('hide'); document.exitPointerLock?.(); } else if (!on && G.state === 'pause') { $('pause').classList.add('hide'); G.state = 'play'; G.lock(); } }
 $('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => location.reload();

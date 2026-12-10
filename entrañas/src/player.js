@@ -84,6 +84,7 @@ export function makePlayer(G) {
   // el hacha se va manchando de sangre con los golpes
   P.bloody = () => { const k = G.flags.gore || 0; held.hacha.traverse(m => { if (m.isMesh && m.material.color) m.material.color.setRGB(1, 1 - 0.62 * k, 1 - 0.68 * k); }); };
   P.attack = () => {
+    if (G.build) return G.buildPlace();
     if (P.cd > 0 || P.frozen || !P.weapon) return; const E = G.enemies, d = P.dir();
     const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
     if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55, { by: 'hacha' })); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }

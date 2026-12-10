@@ -58,11 +58,12 @@ export function makeInventory(G) {
   function placeSpot() { const P = G.player, x = P.pos.x - Math.sin(P.yaw) * 1.5, z = P.pos.z - Math.cos(P.yaw) * 1.5; if (G.world.dist(x, z) < 1 || G.world.blocked(x, z, 0.2)) { G.toast('Aquí no hay sitio'); return null; } return new THREE.Vector3(x, G.world.floorY(x, z), z); }
   // Trampas. Las de cuerda (latas, dinamita) van entre dos estacas, a y b: cada extremo se puede coger y clavar en otro sitio, y salta quien cruce la cuerda. Todas se pueden recoger.
   let trapN = 0; const UP = new THREE.Vector3(0, 1, 0), TV = new THREE.Vector3();
-  inv.placeTrap = (type, pos, quiet, a, b) => {
+  inv.STAKES = []; for (let r = 0; r < 3; r++) { const n = r === 1 ? 5 : 6; for (let i = 0; i < n; i++) inv.STAKES.push([(i - (n - 1) / 2) * 0.27, (r - 1) * 0.26]); }
+  inv.placeTrap = (type, pos, quiet, a, b, yaw) => {
     const W = G.world, g = new THREE.Group(), t = { type, pos: pos.clone(), obj: g, cool: 0, inters: [] }, wood = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 });
     const inter = (end) => t.inters.push(W.addInter({ id: 'trap' + (trapN++), kind: 'trap', trap: t, end, pos: new THREE.Vector3(), r: 2.2 }));
     inter(-1);
-    if (type === 'estacas') { for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.55, 6), wood); s.position.set((i % 3 - 1) * 0.25, 0.22, ((i / 3 | 0) - 1) * 0.25); s.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5); s.castShadow = true; g.add(s); } g.position.copy(pos); t.inters[0].pos.set(pos.x, pos.y + 0.3, pos.z); }
+    if (type === 'estacas') { t.yaw = yaw ?? G.player.yaw; for (const [x, z] of inv.STAKES) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.55, 6), wood); s.position.set(x + (Math.random() - 0.5) * 0.06, 0.22, z + (Math.random() - 0.5) * 0.06); s.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5); s.castShadow = true; g.add(s); } g.rotation.y = t.yaw; g.position.copy(pos); t.inters[0].pos.set(pos.x, pos.y + 0.3, pos.z); }
     else { const yaw = G.player.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), L = 0.9, h = type === 'dinamita' ? 0.3 : 0.5;
       t.a = a || new THREE.Vector3(pos.x - rx * L, 0, pos.z - rz * L); t.b = b || new THREE.Vector3(pos.x + rx * L, 0, pos.z + rz * L); t.h = h;
       t.posts = [0, 1].map(() => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, h, 6), wood); g.add(p); return p; });
@@ -74,7 +75,7 @@ export function makeInventory(G) {
       t.line.position.set(mx, my, mz); t.line.scale.y = len; t.line.quaternion.setFromUnitVectors(UP, TV.multiplyScalar(1 / len));
       t.pos.set(mx, W.floorY(mx, mz), mz); t.load.position.set(mx, type === 'dinamita' ? t.pos.y + 0.02 : my - 0.14, mz); t.load.rotation.y = Math.atan2(B.x - A.x, B.z - A.z) + Math.PI / 2;
       t.inters[0].pos.set(mx, my, mz); t.inters[1].pos.set(A.x, A.y + h, A.z); t.inters[2].pos.set(B.x, B.y + h, B.z); };
-    t.hit = (p) => { if (!t.a) return Math.hypot(t.pos.x - p.x, t.pos.z - p.z) <= 0.9; const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, u = Math.max(0, Math.min(1, ((p.x - t.a.x) * dx + (p.z - t.a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(t.a.x + dx * u - p.x, t.a.z + dz * u - p.z) <= 0.55; };
+    t.hit = (p) => { if (!t.a) { const dx = p.x - t.pos.x, dz = p.z - t.pos.z, c = Math.cos(t.yaw), s = Math.sin(t.yaw); return Math.abs(dx * c - dz * s) <= 1.05 && Math.abs(dx * s + dz * c) <= 0.75; } const dx = t.b.x - t.a.x, dz = t.b.z - t.a.z, u = Math.max(0, Math.min(1, ((p.x - t.a.x) * dx + (p.z - t.a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(t.a.x + dx * u - p.x, t.a.z + dz * u - p.z) <= 0.55; };
     t.off = () => { for (const i of t.inters) { i.on = false; const k = W.inter.indexOf(i); if (k >= 0) W.inter.splice(k, 1); } t.inters.length = 0; };
     t.layout(); G.scene.add(g); G.traps.push(t); if (!quiet) { G.audio.play('pickup'); G.player.emit(4); }
     return t;
@@ -96,7 +97,7 @@ export function makeInventory(G) {
       case 'dinamita': { const p = placeSpot(); if (!p) return; inv.take(id); const o = itemVisual('dinamita'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 6, ring: 1, obj: o, tick: 0, boom: true }); A.play('lighter'); P.emit(4); G.toast('Mecha encendida: 6 segundos. ¡Corre!'); inv.close(); break; }
       case 'bomba_reloj': { const p = placeSpot(); if (!p) return; inv.take(id); const o = itemVisual('bomba_reloj'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 8, ring: 5, obj: o, tick: 0, thenBoom: true }); A.play('zip'); P.emit(4); G.toast('Sonará en 8 segundos y explotará 5 después. Aléjate.'); inv.close(); break; }
       case 'senuelo': { inv.take(id); const m = itemVisual('campana'); m.scale.setScalar(1.6); m.position.copy(G.camera.position); G.scene.add(m); P.proj.push({ m, v: P.dir().clone().multiplyScalar(13).add(new THREE.Vector3(0, 3, 0)), bell: true }); A.play('swing', { vol: 0.5 }); inv.close(); break; }
-      case 'trampa_estacas': case 'trampa_latas': case 'trampa_dinamita': { const p = placeSpot(); if (!p) return; inv.take(id); inv.placeTrap(id === 'trampa_estacas' ? 'estacas' : id === 'trampa_dinamita' ? 'dinamita' : 'latas', p); G.toast('Trampa colocada'); inv.close(); break; }
+      case 'trampa_estacas': case 'trampa_latas': case 'trampa_dinamita': G.buildStart(id); inv.close(); break;
     }
     inv.render();
   };
