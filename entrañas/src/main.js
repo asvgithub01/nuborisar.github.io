@@ -58,7 +58,7 @@ function closeRead() { $('reader').classList.add('hide'); const id = reading; re
 function onRead(id) {
   const f = G.flags;
   if (id === 'diario') G.queueVlog('camp', 0.8);
-  if (id === 'ranger') { f.knowKey = true; G.bark('«Detrás de los libros.» Vale. Me llevo la llave.'); G.queueVlog('water', 5); }
+  if (id === 'ranger') { f.knowKey = true; G.bark(f.zone_z_house ? (f.triedDoor ? '¡La casa! La cerró él. Por eso no abría. «Detrás de los libros.» Vale. Me llevo la llave.' : 'La casa que he visto. Es de esa casa. «Detrás de los libros.» Vale. Me llevo la llave.') : '¿Una casa? ¿Aquí abajo? Este hombre deliraba… o no. Me llevo la llave, por si acaso.'); G.queueVlog('water', 5); }
   if (id === 'martha' && !f.knowShelf) { f.knowShelf = true; G.bark('La estantería del dormitorio se mueve. Detrás hay algo.'); if (!G.world.secret.open) G.setObjective('Mueve la estantería del dormitorio'); }
   if (id === 'lab1' && !f.readLab) { f.readLab = true; G.audio.play('tension'); G.setObjective('Coge la cizalla y abre la verja de la mina, al este de la casa'); G.bark(G.variant === 'floracion' ? 'Son ellos. Los desaparecidos son ELLOS.' : G.variant === 'proyecto' ? 'Los dejaron aquí. A propósito.' : 'Los tapiaron vivos. A todos.'); G.queueVlog('lab', 5); }
 }
@@ -91,9 +91,9 @@ function interact(it) {
     case 'pickup': inv.add(it.item, it.n); it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); G.toast(`+ ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`);
       if (it.item === 'hacha') { P.weapon = 'hacha'; G.toast('[1] empuñar / guardar · CLIC golpear'); }
       if (it.item === 'cizalla') specimenBreak(); if (it.item === 'fusible') { G.noise(P.pos, 26, true); A.play('locked'); G.bark('Lo tengo. …Eso ha sonado demasiado.'); G.setObjective('Lleva el fusible al montacargas de la mina'); }
-      if (it.item === 'llave') G.setObjective('Entra en la casa'); if (it.item === 'piedra' && !G.flags.tRock) { G.flags.tRock = true; G.toast('[4] empuñar piedra · CLIC lanzar: van al ruido'); } break;
+      if (it.item === 'llave') { if (G.flags.zone_z_house) { G.setObjective('Vuelve a la casa y abre la puerta'); if (!G.flags.knowKey) G.bark('Una llave. Apuesto lo que sea a que es de la casa.'); } else { G.setObjective('Averigua qué abre la llave'); if (!G.flags.knowKey) G.bark('Una llave. ¿Qué puerta va a haber aquí abajo?'); } } if (it.item === 'piedra' && !G.flags.tRock) { G.flags.tRock = true; G.toast('[4] empuñar piedra · CLIC lanzar: van al ruido'); } break;
     case 'note': if (!it.keep) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } G.read(it.note); break;
-    case 'door': { const d = it.door; if (d.locked) { if (inv.has('llave')) { d.locked = false; A.play('locked', { pos: d.pos }); G.toast('Has usado la llave'); } else { A.play('locked', { pos: d.pos }); P.emit(8); G.bark('Cerrada. Alguien tuvo que llevarse la llave.'); G.setObjective('La casa está cerrada con llave. Busca quién se la llevó.'); return; } }
+    case 'door': { const d = it.door; if (d.locked) { if (inv.has('llave')) { d.locked = false; A.play('locked', { pos: d.pos }); G.toast('Has usado la llave'); } else { A.play('locked', { pos: d.pos }); P.emit(8); G.flags.triedDoor = true; G.bark(G.flags.knowKey ? 'Cerrada. Claro. La cerró el forestal… y la llave se quedó con él.' : 'Cerrada. Alguien tuvo que llevarse la llave.'); G.setObjective(G.flags.knowKey ? 'La llave de la casa la tenía el agente forestal. Vuelve a por ella.' : 'La casa está cerrada con llave. Busca quién se la llevó.'); return; } }
       d.set(!d.open); A.play('door', { pos: d.pos }); G.noise(d.pos, 9, true); if (d.id === 'd_front' && d.open && !G.flags.clock) clockEvent(); break; }
     case 'lamp': if (!it.lamp.lit && !inv.has('mechero') && false) return; it.lamp.set(!it.lamp.lit); A.play('lighter'); P.emit(2.5); break;
     case 'tv': W.tv.on = !W.tv.on; W.tv.src.on = W.tv.on; W.tv.screen.visible = W.tv.on; A.play('flick'); if (W.tv.on) { W.tv.stop = A.loop('static', W.tv.pos, 0.35); G.bark('Si esto suena, vendrán aquí. Y no a por mí.'); } else W.tv.stop?.(); break;
@@ -120,7 +120,7 @@ function onZone(id) {
     case 'z_water': G.bark('Agua. Esto va a sonar una barbaridad.'); break;
     case 'z_nest': A.play('tension'); G.bark('Huesos. No pises los huesos. Y esos… esos están dormidos.'); G.queueVlog('nest', 6); break;
     case 'z_g': A.play('rockfall', { pos: { x: N.D.x, y: P.pos.y, z: N.D.z }, vol: 1 }); P.shake = 0.7; G.noise(N.D, 30, false); G.bark('¡Joder! …Un desprendimiento. Eso lo ha oído todo el mundo.'); G.queueVlog('rock', 7); break;
-    case 'z_house': A.play('tension'); A.play('moan', { vol: 0.8 }); G.bark('No. No puede ser. Eso es… ¿una casa?'); G.setObjective('Entra en la casa'); break;
+    case 'z_house': A.play('tension'); A.play('moan', { vol: 0.8 }); { const k = G.inv.has('llave'); G.bark(k ? (f.knowKey ? 'No. No puede ser. Es verdad. La casa del informe… existe. Y yo tengo la llave.' : 'No. No puede ser. ¿Una casa? La llave… la llave tiene que ser de ahí.') : f.knowKey ? 'No. No puede ser. La casa del forestal. Existe. Y me he dejado la llave atrás.' : 'No. No puede ser. Eso es… ¿una casa?'); G.setObjective(k ? 'Abre la casa con la llave' : 'Entra en la casa'); } break;
     case 'z_living': G.queueVlog('house', 9); break;
     case 'z_lab': A.play('tension'); G.bark('Un laboratorio. Detrás de la pared, todo este tiempo.'); break;
     case 'z_deep': A.play('tension'); G.bark('Esto baja. Y no sale en ningún mapa.'); break;
