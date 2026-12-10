@@ -76,6 +76,6 @@ export function makeCreature() {
       const fall = dd * dd * (3 - 2 * dd), bounce = Math.sin(Math.min(1, dd * 1.15) * Math.PI) * 0.05 * (1 - dd); piv.rotation.set(fall * 0.1, 0, (C.side || 1) * fall * 0.3); piv.position.y = 0.04 - fall * 0.03 + bounce * 0.5;
     }
   };
-  C.showEyes = (v) => eyes.forEach((e) => e.visible = v);
+  C.showEyes = () => eyes.forEach((e) => e.visible = false);   // ojos rojos quitados: no caían en su sitio sobre el modelo
   return C;
 }
