@@ -158,6 +158,20 @@ function spawnAll() {
   [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
 }
 G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
+// ---------- miedo de Dani: de 0 a 1. Nunca baja de un mínimo dentro de la cueva, sube de golpe con los sustos y con lo que ve, y tarda en bajar.
+// Mueve el pulso, el temblor de la vista y lo que dice.
+const SCARED = { caida: ['No, no, no, no. Esto no puede estar pasando.', 'Respira. Respira, Dani, respira… no puedo respirar.', 'Nadie sabe que estoy aquí. Nadie. Joder, joder, joder.', 'Me tiemblan las manos. No me paran de temblar las manos.', 'Quiero salir de aquí. Por favor. Quiero salir de aquí.'],
+  colgado: ['¡Dios! ¡Dios, Dios, Dios! Hay… hay gente colgada. Hay gente colgada del techo.', 'No mires. No mires arriba. No mires, no mires.', 'Otro. Hay otro. Los cuelgan… los cuelgan como en una despensa.', 'Lleva mochila. Era… era un senderista. Como yo. Era como yo.', 'Voy a vomitar. Ay, madre. Voy a vomitar.', 'Así voy a acabar yo. Así voy a acabar.'],
+  golpe: ['¡Perdón! Perdón, perdón, perdón…', '¿Qué estoy haciendo? ¿Qué coño estoy haciendo?', 'Se mueve. Ay, que se mueve. No, es… es por el golpe. Es por el golpe.', 'Lo siento. Lo siento mucho, tío.'] };
+G.fear = 0; let scareCd = 0, calmT = 6, calmN = 0; const seenBody = new Set();
+G.scare = (k, kind, force) => { G.fear = Math.max(G.fear, k); if (!kind || (scareCd > 0 && !force) || G.selfie || G.enemies.hunting) return; const L = SCARED[kind], key = 'sc_' + kind, i = (G.flags[key] || 0); G.flags[key] = i + 1; scareCd = 9; G.bark(L[i % L.length]); };
+function fearTick(dt) { const P = G.player, W = G.world; scareCd -= dt; const floor = G.enemies.hunting ? 0.85 : 0.3; G.fear = Math.max(floor, G.fear - dt * 0.035);
+  // recién caído: no para de hablar solo, aterrado
+  if (!G.test && calmN < SCARED.caida.length) { calmT -= dt; if (calmT <= 0 && !G.selfie && !G.enemies.hunting) { calmT = 16 + calmN * 9; calmN++; G.scare(0.9, 'caida'); } }
+  // cuerpos colgados: al verlos de cerca con luz por primera vez (o al toparse con uno a oscuras)
+  const lit = P.flashOn || P.lighterOn, d = P.dir(); for (const b of W.bodies || []) { if (!b.u) continue; const dx = b.x - P.pos.x, dz = b.z - P.pos.z, l = Math.hypot(dx, dz); if (l > 9) continue;
+    const see = (lit && l < 8 && (dx * d.x + dz * d.z) / (l || 1) > 0.75 && W.navLine(P.pos.x, P.pos.z, b.x, b.z)) || l < 1.3; if (!see) continue; G.fear = Math.max(G.fear, 1 - l * 0.06);
+    if (!seenBody.has(b)) { seenBody.add(b); G.audio.play('sting', { vol: 0.55 }); P.shake = Math.max(P.shake, 0.5); G.scare(1, 'colgado', true); } } }
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
 G.vlogQ = []; G.queueVlog = (id, delay = 2) => { if (G.flags['vlog_' + id] || G.vlogQ.some(q => q.id === id)) return; G.vlogQ.push({ id, t: delay }); };
 function vlogTick(dt) { const q = G.vlogQ[0]; if (!q || G.selfie) return; q.t -= dt; if (q.t > 0 || G.enemies.hunting || (G.enemies.nearest ?? 99) < 6 || !G.player.alive) return; G.vlogQ.shift(); if (!G.flags['vlog_' + q.id]) G.vlog(q.id); }
@@ -273,10 +287,10 @@ function tick(dt) {
       $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'escopeta' ? ' · ' + G.inv.count('cartuchos') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
       heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;
       G.post.u.uNV.value = P.nv ? 1 : 0;
-      vlogTick(dt);
+      vlogTick(dt); fearTick(dt);
     }
     const near = G.enemies.nearest ?? 99, fear = clamp(1 - near / 14, 0, 1); G.post.u.uFear.value += (fear - G.post.u.uFear.value) * Math.min(1, dt * 2); G.post.u.uDamage.value = Math.max(P.dmgFx, P.health < 35 ? 0.35 + 0.15 * Math.sin(t * 4) : 0);
-    A.hbRate = G.state === 'play' ? (near < 14 || G.enemies.hunting ? 60 + fear * 80 + (G.enemies.hunting ? 25 : 0) : P.health < 35 ? 70 : 0) : 0;
+    A.hbRate = G.state === 'play' ? (near < 14 || G.enemies.hunting ? 60 + fear * 80 + (G.enemies.hunting ? 25 : 0) : P.health < 35 ? 70 : G.fear > 0.55 ? 62 + G.fear * 50 : 0) : 0;
     A.tension = G.state === 'play' && P.alive && !G.selfie ? (G.enemies.hunting ? 1 : G.enemies.alarm > 0 ? 0.55 : 0) : 0;
     A.listener(camera); A.update(dt, G.post.rp.scene === scene && G.state !== 'ending', P.pos);
     if (dust) { dust.material.opacity = P.flashOn && !P.nv && !G.selfie ? 0.28 : 0.0; dust.rotation.z = t * 0.03; }
