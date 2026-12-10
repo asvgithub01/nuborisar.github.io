@@ -8,8 +8,8 @@
 <title>Catacumba — Descenso al Abismo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-B4NRKuaC.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BTwSvrQw.css">
+  <script type="module" crossorigin src="./assets/index-D89AdUi2.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-YzQWVLlg.css">
 </head>
 <body>
 <div id="app"></div>
@@ -67,6 +67,8 @@
   <div id="heroCards"></div>
   <div id="mpPanel">
     <div class="mpRow" id="diffRow"><span class="mpLbl">Dificultad</span><div id="diffBtns" class="opts"></div></div>
+    <div class="mpRow" id="hcRow"><span class="mpLbl">Muerte</span><div id="hcBtns" class="opts"></div></div>
+    <div class="mpRow" id="rushRow"><span class="mpLbl">Modo</span><div id="rushBtns" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl">Partida</span><div id="modeBtns" class="opts"></div><input id="mpName" maxlength="14" placeholder="Tu nombre" /></div>
     <div class="mpRow" id="joinRow"><span class="mpLbl">Código</span><input id="mpCode" maxlength="5" placeholder="ABCDE" /><div id="publicList" class="opts"></div></div>
     <div class="mpRow"><span class="mpLbl"></span><div class="opts"><button id="moreBtn" class="opt nav">⚙ Opciones</button></div></div>
@@ -117,6 +119,7 @@
   </div>
   <div class="panel">
     <div class="panelTitle">Inventario</div>
+    <div id="buildRow" class="opts"></div>
     <div id="bagMode" class="opts"></div>
     <div id="bagFilter" class="opts"></div>
     <div id="bag"></div>
@@ -144,6 +147,7 @@
     <div class="panelTitle">Tu inventario · <span class="goldTxt">⛁ <span id="shopGold">0</span></span></div>
     <div id="shopBag"></div>
     <div class="dim small">Pulsa un objeto tuyo para venderlo</div>
+    <button id="forgeBtn" class="opt nav">⚒ Forja</button>
     <button id="shopClose" class="opt nav">Cerrar</button>
   </div>
 </div>
@@ -162,6 +166,7 @@
   <button class="btn nav" id="pSave">Guardar partida</button>
   <button class="btn nav" id="pInv">Inventario</button>
   <button class="btn nav" id="pSkills">Habilidades</button>
+  <button class="btn nav" id="pProgress">Progreso y bestiario</button>
   <button class="btn nav" id="pFull">Pantalla completa</button>
   <button class="btn nav" id="pMusic">Música</button>
   <button class="btn nav" id="pSound">Sonido</button>
@@ -181,8 +186,12 @@
   <div id="perkHave" class="dim"></div>
   <button class="btn nav" id="perkLater">Más tarde</button>
 </div>
-<div id="death"><div class="big">HAS MUERTO</div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
-<div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div></div>
+<div id="death"><div class="big">HAS MUERTO</div><div id="deathInfo"></div><button class="btn nav" id="respawnBtn">Revivir (pierdes 20% del oro)</button></div>
+<div id="modsHud"></div>
+<div id="results"></div>
+<div id="progress"></div>
+<div id="forge"></div>
+<div id="victory"><div class="big">¡VICTORIA!</div><div>El Archidemonio del Abismo ha sido derrotado.<br>La luz vuelve a la superficie.</div><button class="btn nav" id="victoryBtn">Seguir descendiendo: Abismo sin fin</button></div>
 
 </body>
 </html>
