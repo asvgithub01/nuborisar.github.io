@@ -38,10 +38,22 @@ G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTim
 G.noise = (pos, r, byPlayer) => { if (byPlayer) G.player.noise = Math.max(G.player.noise, r); if (G.state === 'play') { G.enemies.hear(pos, r, byPlayer); if (byPlayer && r >= 20 && (G.flags.vlog_camp || G.test) && !G.selfie) G.enemies.summon(pos, r); } };
 
 // ---------- notas ----------
+// cada autor escribe con su letra: fuente, tinta, tamaño y pulso distintos
+const SCRIPT = '"Segoe Script","Bradley Hand",cursive', PRINT = '"Segoe Print","Ink Free",cursive', INK = '"Ink Free","Bradley Hand ITC",cursive', LUCIDA = '"Lucida Handwriting","Segoe Script",cursive', TYPE = '"Courier New",Courier,monospace';
+const HANDS = {
+  diario: { f: PRINT, c: '#1a2a5a', z: 20, r: -1.2 }, equipo: { f: INK, c: '#222', z: 19, ls: '-0.03em', lh: 1.3, r: 0.8 }, ranger: { f: TYPE, c: '#1a1a1a', z: 17, lh: 1.5, r: 0.4 },
+  nido: { f: '"Mistral","Bradley Hand ITC","Ink Free",cursive', c: '#3a1a14', z: 26, lh: 1.25, r: -2.4 }, ids: { f: '"MV Boli","Ink Free",cursive', c: '#2a2a2a', z: 20, r: 1.5 },
+  electricista: { f: '"Kristen ITC","Segoe Print",cursive', c: '#14306a', z: 18, r: -0.6 }, buzon: { f: LUCIDA, c: '#1c1a2a', z: 17, lh: 1.7, r: 0.9 }, familia: { f: 'Gabriola,Georgia,serif', c: '#2a2218', z: 26, r: 0 },
+  compra: { f: '"Bradley Hand ITC","Segoe Script",cursive', c: '#30203a', z: 23, r: -1.6 }, martha: { f: '"Bradley Hand ITC","Segoe Script",cursive', c: '#30203a', z: 22, r: 1.1 },
+  dibujo: { f: '"Comic Sans MS","Ink Free",cursive', c: '#b01818', z: 26, tt: 'uppercase', ls: '0.05em', r: -3 },
+  lab1: { f: SCRIPT, c: '#0e2a22', z: 18, ls: '-0.02em', r: 0.5 }, lab2: { f: SCRIPT, c: '#0e2a22', z: 23, lh: 1.3, r: -2.8 }, labfoto: { f: TYPE, c: '#1a1a1a', z: 16, r: 0.6 },
+  mina: { f: '"Viner Hand ITC","Lucida Handwriting",cursive', c: '#3a2a16', z: 19, r: -0.9 }, final: { f: '"Tempus Sans ITC","Trebuchet MS",sans-serif', c: '#2a1c10', z: 21, tt: 'uppercase', ls: '0.14em', lh: 1.7, r: 0 },
+};
 let reading = null;
 G.read = (id) => { const n = getNote(id, G.variant); if (!n) return; reading = id; G.state = 'read'; document.exitPointerLock?.(); G.audio.play('paper'); if (!G.notesRead.includes(id)) G.notesRead.push(id);
   $('photo').classList.toggle('hide', !n.photo); if (n.photo) $('photo').src = photoCanvas(n.photo).toDataURL('image/jpeg', 0.85);
-  $('paper').classList.toggle('hide', !n.hand); $('paper').innerHTML = `<h3>${n.title}</h3>` + (n.hand || ''); $('rsub').textContent = n.photo ? n.text : (n.hand || ''); $('rsub').style.fontStyle = n.photo ? 'italic' : 'normal'; $('reader').classList.remove('hide'); };
+  $('paper').classList.toggle('hide', !n.hand); { const h = HANDS[id] || { f: SCRIPT, c: '#1c1a2a', z: 21, r: -1.2 }, st = $('paper').style; st.fontFamily = h.f; st.color = h.c; st.fontSize = h.z + 'px'; st.lineHeight = h.lh || 1.55; st.letterSpacing = h.ls || 'normal'; st.textTransform = h.tt || 'none'; st.transform = `rotate(${h.r}deg)`; }
+  $('paper').innerHTML = `<h3 style="text-transform:none;letter-spacing:normal">${n.title}</h3>` + (n.hand || ''); $('rsub').textContent = n.photo ? n.text : (n.hand || ''); $('rsub').style.fontStyle = n.photo ? 'italic' : 'normal'; $('reader').classList.remove('hide'); };
 function closeRead() { $('reader').classList.add('hide'); const id = reading; reading = null; G.state = 'play'; G.lock(); onRead(id); }
 function onRead(id) {
   const f = G.flags;
