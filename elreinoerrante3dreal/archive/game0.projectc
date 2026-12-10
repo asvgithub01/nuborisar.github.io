@@ -133,7 +133,7 @@ max_count = 8
 max_count = 128
 
 [factory]
-max_count = 128
+max_count = 320
 
 [ios]
 launch_screen = /builtins/manifests/ios/LaunchScreen.storyboardc
