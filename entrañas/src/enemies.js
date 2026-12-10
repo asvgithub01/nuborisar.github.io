@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { makeCreature } from './quad.js';
+import { rock } from './world.js';
 export { makeCreature };
 const IVS = [1, 3, 4, 5];
 
 export function makeEnemies(G) {
   const W = G.world, AU = G.audio, E = { list: [] }, tmp = new THREE.Vector3();
+  /* rocas colgando del techo alrededor de la criatura escondida: la tapan hasta que estás casi debajo */
+  const curtain = (x, z) => { const old = W.rng; let sd = (Math.floor(x * 31) * 73856093 ^ Math.floor(z * 31) * 19349663) >>> 0; const R = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296; W.rng = R;
+    const n = 11 + (R() * 3 | 0), a0 = R() * 6.28; for (let i = 0; i < n; i++) { const a = a0 + i * 6.283 / n + (R() - 0.5) * 0.3, d = 1.05 + R() * 0.35, rx = x + Math.cos(a) * d, rz = z + Math.sin(a) * d, s = 0.75 + R() * 0.5, r = rock(W, s);
+      r.scale.y *= 1.8 + R() * 0.7; r.rotation.set(Math.PI + (R() - 0.5) * 0.35, R() * 6.28, (R() - 0.5) * 0.35); r.position.set(rx, W.ceilY(rx, rz) - s * 0.5, rz); G.scene.add(r); }
+    W.rng = old; };
   E.spawn = (id, x, z, opt = {}) => {
     const C = makeCreature(); C.iv = IVS[Math.random() * 4 | 0]; C.g.position.set(x, W.floorY(x, z), z); C.g.rotation.y = opt.rot ?? Math.random() * 6.28; G.scene.add(C.g);
     const e = { id, C, pos: C.g.position, state: opt.sleep ? 'sleep' : 'wander', hp: 100, home: { x, z }, mode: opt.mode || (Math.random() < 0.5 ? 'circle' : 'still'), cr: opt.r || 2.6 + Math.random() * 1.4, ca: Math.random() * 6.28, cdir: Math.random() < 0.5 ? 1 : -1, heard: new THREE.Vector3(x, 0, z), path: null, pi: 0, target: new THREE.Vector3(x, 0, z), t: 0, clickT: 2 + Math.random() * 5, stepT: 0, ph0: Math.random() * 6.28, repath: 0, alert: 0, speed: 0, atkT: 0, hitDone: false, stuck: 0 };
     C.up = C.u = 0; if (opt.sleep) { C.hunch = 1.1; C.squat = C.sq = 1; }
     // escondido: colgado del techo boca abajo o agazapado contra la pared, quieto y callado hasta que pasas cerca o haces ruido
-    if (opt.hide) { e.state = 'hidden'; e.hide = opt.hide; C.hunch = 1.1; if (opt.hide === 'techo') { e.cy = W.ceilY(x, z) - 0.04; C.g.position.y = e.cy; C.g.rotation.z = Math.PI; } else { C.squat = C.sq = 1; } }
+    if (opt.hide) { e.state = 'hidden'; e.hide = opt.hide; C.hunch = 1.1; if (opt.hide === 'techo') { e.cy = W.ceilY(x, z) - 0.04; C.g.position.y = e.cy; C.g.rotation.z = Math.PI; curtain(x, z); } else { C.squat = C.sq = 1; } }
     E.list.push(e); return e;
   };
   const setState = (e, s, t = 0) => { if (e.state === 'sleep' && s !== 'sleep') { e.C.hunch = 0.5; e.C.squat = 0; } e.state = s; e.t = t; e.C.look = 0; e.C.tilt = 0; if (s === 'dead') { e.C.die = 1; e.deadT = 0; } };
