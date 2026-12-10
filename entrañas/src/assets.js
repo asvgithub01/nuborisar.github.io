@@ -30,7 +30,8 @@ export async function loadAll(renderer, onProgress) {
   jobs.push((async () => {
     const [d, nr, r, buf] = await Promise.all([loadTex('assets/quad/diff.jpg', true), loadTex('assets/quad/nor.jpg'), loadTex('assets/quad/rough.jpg'), fetch('assets/quad/mesh.bin').then(x => x.arrayBuffer())]);
     for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; const [rig, anim, skin] = await Promise.all([fetch('assets/quad/rig.json').then(x => x.json()), fetch('assets/quad/anim.bin').then(x => x.arrayBuffer()), fetch('assets/quad/skin.bin').then(x => x.arrayBuffer())]);
-    A.quad = { buf, rig, anim, skin, tex: { d, n: nr, r } }; tick();
+    const [md, mn, mr, mbuf] = await Promise.all([loadTex('assets/quad/muerto_diff.jpg', true), loadTex('assets/quad/muerto_nor.jpg'), loadTex('assets/quad/muerto_rough.jpg'), fetch('assets/quad/muerto.bin').then(x => x.arrayBuffer())]);
+    A.quad = { buf, rig, anim, skin, tex: { d, n: nr, r }, dead: { buf: mbuf, d: md, n: mn, r: mr } }; tick();
   })());
   // antebrazos, hacha y linterna en primera persona (modelos del usuario, Meshy): mallas y texturas preparadas con tools/glb-pack.mjs; el esqueleto de la mano se monta en hands.js
   jobs.push((async () => {

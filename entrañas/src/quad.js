@@ -15,6 +15,14 @@ const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 // posturas de espera (quieta, escuchando) y de muerte: C.iv y C.dv eligen cuál
 export const IDLE = [{ up: 1 }, { up: 0 }, { up: 0, cr: 1 }, { up: 0.5 }, { up: 0, curl: 0.5 }, { up: 0.3, cr: 0.6 }];
 export const DEAD = [{ curl: 1, roll: 0.3, pitch: 0.1, y: -0.03 }, { roll: 1.5, y: 0.14, h: 0.75 }, { curl: 1, roll: 1.5, y: 0.2, h: 0.6 }, { curl: 1, roll: 3.14, y: 0.95, h: 0 }, { cr: 1, roll: 0.12, pitch: 0.16, y: -0.3 }, { curl: 0.55, roll: 1.25, y: 0.12, h: 0.7 }];
+/* cadáver: modelo aparte (tumbado), sacado con tools/muerto-export.py; sustituye a la criatura cuando termina de caer */
+export const CORPSE = { yaw: Math.PI / 2, s: 1.3, y: -0.01 };
+let deadShared;
+function corpse() {
+  if (!deadShared) { const { pos, uv, idx, n } = parseMesh(A.quad.dead.buf), T = A.quad.dead, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    deadShared = { geo, mat: new THREE.MeshStandardMaterial({ map: T.d, normalMap: T.n, roughnessMap: T.r, roughness: 1, metalness: 0, color: 0xc6b2aa, emissive: 0x070605 }) }; }
+  const m = new THREE.Mesh(deadShared.geo, deadShared.mat); m.castShadow = true; m.receiveShadow = true; return m;
+}
 let shared;
 function build() {
   if (shared) return shared; const { pos, uv, idx, n } = parseMesh(A.quad.buf), tex = A.quad.tex, R = A.quad.rig, NB = R.bones.length, an = new Float32Array(A.quad.anim), sk = new Uint8Array(A.quad.skin);
@@ -44,7 +52,7 @@ export function makeCreature() {
   const g = new THREE.Group(), piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(0, 0.04, FEET_Z); inner.position.set(-OX, -0.04, -OZ - FEET_Z); inner.rotation.y = YAW; inner.add(mesh); piv.add(inner); g.add(piv);
   // ojos (solo visibles en infrarrojo), anclados a la cabeza
   const eyes = [], head = bones[BN.Cabeza]; for (const k of ['eyeL', 'eyeR']) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), S.eyeMat); e.position.fromArray(RAW[k]); head.worldToLocal(e.position); head.add(e); e.visible = false; eyes.push(e); }
-  const C = { g, mesh, bones, eyes, anim: 'idle', up: 1, u: 1, speed: 0, ph: Math.random() * 6.28, hunch: 0.5, lunge: 0, tilt: 0, reach: 0, look: 0, squat: 0, sq: 0, mouth: 0, die: 0, dd: 0, one: null, root: 0, pw: Math.random() * 200, pg: Math.random() * 20, iv: 0, dv: 0, iw: 0 };
+  const C = { g, mesh, bones, eyes, anim: 'idle', up: 1, u: 1, speed: 0, ph: Math.random() * 6.28, hunch: 0.5, lunge: 0, tilt: 0, reach: 0, look: 0, squat: 0, sq: 0, mouth: 0, die: 0, dd: 0, one: null, root: 0, pw: Math.random() * 200, pg: Math.random() * 20, iv: 0, dv: 4, iw: 0 };
   const P0 = new Float32Array(NB * 7), P1 = new Float32Array(NB * 7); let lastX = null, lastZ = 0;
   // fotograma t (con decimales) de una animación; en bucle el último fotograma es igual al primero
   const samp = (name, t, loop, out) => { const c = S.CL[name], a = S.an; let f = loop ? ((t % (c.n - 1)) + c.n - 1) % (c.n - 1) : clamp(t, 0, c.n - 1); const f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), k = f - f0, o0 = (c.o + f0) * NB * 7, o1 = (c.o + f1) * NB * 7;
@@ -79,6 +87,9 @@ export function makeCreature() {
       const fall = dd * dd * (3 - 2 * dd), bounce = Math.sin(Math.min(1, dd * 1.15) * Math.PI) * 0.05 * (1 - dd); const sd = C.side || 1, ro = fall * DV.roll; piv.rotation.set(fall * (DV.pitch || 0), 0, sd * ro); piv.position.y = 0.04 + fall * DV.y + bounce * 0.5; piv.position.x = sd * Math.sin(ro) * (DV.h || 0);
     }
   };
+  const tick0 = C.tick; C.tick = (dt, time) => { tick0(dt, time);
+    const gone = C.die && C.dd > 0.86; if (gone && !C.corpse) { const m = C.corpse = corpse(); m.rotation.y = CORPSE.yaw + (C.side || 1) * 0.35; m.scale.setScalar(CORPSE.s); m.position.y = CORPSE.y; g.add(m); }
+    if (C.corpse) C.corpse.visible = !!gone; mesh.visible = !gone; };
   C.showEyes = () => eyes.forEach((e) => e.visible = false);   // ojos rojos quitados: no caían en su sitio sobre el modelo
   return C;
 }

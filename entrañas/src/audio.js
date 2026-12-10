@@ -137,7 +137,12 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 const SAMPLES = ['chasquidos.wav', 'aullido.wav', 'aviso.wav', 'dolor.wav', 'grunidos.wav', 'grunidos_suaves.wav', 'hachazo.wav', 'reaccion.wav', 'eat_02.ogg', 'eat_04.ogg', 'animal.wav', 'nose.ogg', 'breath.ogg', 'snore.ogg'];
 const SFX = {
-  step(A, o, t, p, R) { A.nz(o, t, 0.11, { type: 'bandpass', f: 900 + R() * 900, q: 0.7, vol: 0.5 }); A.nz(o, t + 0.02, 0.07, { type: 'highpass', f: 3000, vol: 0.18 }); A.osc(o, t, 0.08, { f: 90, f2: 50, vol: 0.35 }); },
+  /* pisadas: talón (golpe grave) y después la planta (el material); p cambia de un pie a otro */
+  step(A, o, t, p, R) { A.osc(o, t, 0.07, { f: 85 * p, f2: 48, vol: 0.3 }); for (let i = 0; i < 4; i++) A.nz(o, t + 0.015 + i * 0.022 + R() * 0.012, 0.035 + R() * 0.03, { type: 'bandpass', f: (1100 + R() * 2200) * p, q: 1.2, vol: 0.34 - i * 0.05 }); A.nz(o, t + 0.03, 0.09, { type: 'highpass', f: 3600, vol: 0.12 }); },
+  stepsand(A, o, t, p, R) { A.osc(o, t, 0.06, { f: 70 * p, f2: 42, vol: 0.22 }); A.nz(o, t + 0.01, 0.16, { type: 'bandpass', f: (520 + R() * 260) * p, f2: 300, q: 0.5, vol: 0.42, a: 0.025 }); A.nz(o, t + 0.07, 0.1, { type: 'highpass', f: 2600, vol: 0.06, a: 0.02 }); },
+  steprock(A, o, t, p, R) { A.osc(o, t, 0.05, { f: 150 * p, f2: 70, vol: 0.42 }); A.nz(o, t, 0.025, { type: 'bandpass', f: 2400 * p, q: 1.5, vol: 0.42 }); A.nz(o, t + 0.07, 0.03, { type: 'bandpass', f: (1700 + R() * 600) * p, q: 1.4, vol: 0.22 }); if (R() < 0.3) A.nz(o, t + 0.1, 0.05, { type: 'highpass', f: 4200, vol: 0.1 }); },
+  stepmud(A, o, t, p, R) { A.osc(o, t, 0.09, { f: 75 * p, f2: 40, vol: 0.3 }); A.nz(o, t + 0.01, 0.2, { type: 'bandpass', f: 800 * p, f2: 260, q: 1.6, vol: 0.5, a: 0.03 }); A.nz(o, t + 0.16, 0.1, { type: 'bandpass', f: 380, f2: 1100 * p, q: 2.2, vol: 0.3, a: 0.02 }); },
+  stepmetal(A, o, t, p, R) { A.osc(o, t, 0.06, { f: 110, f2: 60, vol: 0.4 }); A.nz(o, t, 0.03, { type: 'highpass', f: 3000, vol: 0.3 }); A.osc(o, t, 0.45, { type: 'triangle', f: 523 * p, vol: 0.1 }); A.osc(o, t, 0.3, { f: 1318 * p, vol: 0.05 }); A.osc(o, t, 0.6, { f: 196 * p, vol: 0.08 }); },
   stepsoft(A, o, t, p, R) { A.nz(o, t, 0.09, { type: 'lowpass', f: 500 + R() * 200, vol: 0.35 }); },
   stepwood(A, o, t, p, R) { A.osc(o, t, 0.12, { f: 130 + R() * 30, f2: 70, vol: 0.6 }); A.nz(o, t, 0.05, { f: 600, vol: 0.2 }); if (R() < 0.25) A.osc(o, t + 0.05, 0.35, { type: 'sawtooth', f: 310 + R() * 80, f2: 420, vol: 0.05 }); },
   stepwater(A, o, t, p, R) { A.nz(o, t, 0.35, { type: 'bandpass', f: 1400, f2: 500, q: 0.6, vol: 0.6, a: 0.02 }); A.osc(o, t + 0.05, 0.12, { f: 400 + R() * 300, f2: 900, vol: 0.12 }); },

@@ -71,7 +71,11 @@ export function buildWorld(scene) {
   W.inHouse = (x, z) => x > HOUSE.x0 - 2.3 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && (x > HOUSE.x0 || (z > HOUSE.z0 + 3 && z < HOUSE.z0 + 7));
   W.floorY = (x, z) => W.inHouse(x, z) ? HOUSE.y + 0.18 : bil(YF, x, z);
   W.inWater = (x, z) => x > 78 && x < 122 && z < 84 && bil(YF, x, z) < WATER_Y - 0.06;
-  W.surface = (x, z) => W.inHouse(x, z) ? 'wood' : W.inWater(x, z) ? 'water' : (Math.hypot(x - N.F.x, z - N.F.z) < 9 && fbm(x * 1.5, z * 1.5) > 0.45) ? 'bone' : 'gravel';
+  W.surface = (x, z) => { if (W.inHouse(x, z)) return 'wood'; if (W.inWater(x, z)) return 'water';
+    if (x > 74 && x < 126 && z < 88 && bil(YF, x, z) < WATER_Y + 0.3) return 'mud';
+    if (Math.hypot(x - N.F.x, z - N.F.z) < 9 && fbm(x * 1.5, z * 1.5) > 0.45) return 'bone'; if (N.S6 && Math.hypot(x - N.S6.x, z - N.S6.z) < 9 && fbm(x * 1.5, z * 1.5) > 0.45) return 'bone';
+    if (N.K && Math.hypot(x - N.K.x, z - N.K.z) < 2.4) return 'metal'; if (x > 160 && z < OZ + NZ0 * CS) return 'gravel';
+    const f = fbm(x * 0.3, z * 0.3); if (z >= OZ + NZ0 * CS) return f > 0.6 ? 'mud' : 'rock'; return f > 0.56 ? 'rock' : f < 0.4 ? 'gravel' : 'sand'; };
 
   // ---------- material triplanar de roca ----------
   const caveMat = (vc) => {
@@ -195,7 +199,7 @@ export function buildWorld(scene) {
 
   // ---------- hongos bioluminiscentes ----------
   { const list = []; for (let n = 0; n < 2600 && list.length < 900; n++) { const x = OX + rng() * NX * CS, z = OZ + rng() * NZ0 * CS, d = W.dist0(x, z); if (d < 0.25 || d > 0.9 || x > mineX) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + rng() * h * 0.8; const c = 4 + (rng() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + rng() * 0.05; list.push(new THREE.Matrix4().compose(V.set(x + (rng() - 0.5) * 0.5, y0 + (rng() - 0.5) * 0.4, z + (rng() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.5, 1.0) }), list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); W.fungi = im; }
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.5, 1.0) }), list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); W.fungi = im; im.visible = false; }
 
   // ---------- agua ----------
   { const wn = A.tex.dirty_concrete.n.clone(); wn.repeat.set(14, 14); wn.needsUpdate = true; const wm = new THREE.MeshStandardMaterial({ color: 0x0a1513, roughness: 0.06, metalness: 0.5, transparent: true, opacity: 0.86, normalMap: wn, normalScale: new THREE.Vector2(0.25, 0.25) });
@@ -235,7 +239,7 @@ export function buildWorld(scene) {
           if (d > 1.0 && dr() < 0.55) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + dr() * 4.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + dr() * 0.9; E.set(0, dr() * 6.28, 0); tl.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } } }
         mk(coneG(false), ml); mk(coneG(true), tl);
         for (let n = 0; n < 1500 && fl.length < 520; n++) { const x = 92 + dr() * 110, z = 161 + dr() * 72, d = W.dist(x, z); if (d < 0.25 || d > 0.9) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + dr() * h * 0.8, c = 4 + (dr() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + dr() * 0.05; fl.push(new THREE.Matrix4().compose(V.set(x + (dr() - 0.5) * 0.5, y0 + (dr() - 0.5) * 0.4, z + (dr() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
-        { const im = new THREE.InstancedMesh(W.fungi.geometry, W.fungi.material, fl.length); fl.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); }
+        { const im = new THREE.InstancedMesh(W.fungi.geometry, W.fungi.material, fl.length); im.visible = false; fl.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); }
         buildDeep(W, dr); W.deepReady = true; if (W.onDeep) W.onDeep(); }
     } while (all && !W.deepReady); };
 

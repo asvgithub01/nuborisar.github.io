@@ -100,10 +100,10 @@ export function makePlayer(G) {
     else if (P.weapon === 'piedra') { if (!G.inv.has('piedra')) return; G.inv.take('piedra', 1); P.cd = 0.6; P.swing = 0.8; A.play('swing', { vol: 0.5 }); const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06, 0), W.rockMatI); m.position.copy(cam.position); G.scene.add(m); P.proj.push({ m, v: d.clone().multiplyScalar(15).add(new THREE.Vector3(0, 2.5, 0)) }); if (!G.inv.has('piedra')) P.weapon = null; }
   };
 
-  const stepSnd = { gravel: 'step', wood: 'stepwood', water: 'stepwater', bone: 'stepbone' };
+  const stepSnd = { gravel: 'step', sand: 'stepsand', rock: 'steprock', mud: 'stepmud', metal: 'stepmetal', wood: 'stepwood', water: 'stepwater', bone: 'stepbone' }, SOFT = { gravel: 1, sand: 1, rock: 1 };
   function step(sprint) {
-    P.stepN++; const surf = W.surface(P.pos.x, P.pos.z), c = P.crouch; let r = c ? 2.3 : sprint ? 15 : 7; r *= surf === 'water' ? 1.9 : surf === 'bone' ? 1.7 : surf === 'wood' ? 1.25 : 1; if (P.upg.botas) r *= 0.55;
-    A.play(c && surf === 'gravel' ? 'stepsoft' : stepSnd[surf], { vol: (c ? 0.25 : sprint ? 0.8 : 0.5) * (P.upg.botas ? 0.6 : 1) });
+    P.stepN++; const surf = W.surface(P.pos.x, P.pos.z), c = P.crouch; let r = c ? 2.3 : sprint ? 15 : 7; r *= surf === 'water' ? 1.9 : surf === 'bone' ? 1.7 : surf === 'metal' ? 1.6 : surf === 'wood' ? 1.25 : surf === 'rock' ? 1.1 : surf === 'sand' ? 0.85 : 1; if (P.upg.botas) r *= 0.55;
+    A.play(c && SOFT[surf] ? 'stepsoft' : stepSnd[surf], { vol: (c ? 0.25 : sprint ? 0.8 : 0.5) * (P.upg.botas ? 0.6 : 1), p: (P.stepN % 2 ? 0.94 : 1.05) * (0.93 + Math.random() * 0.14) * (sprint ? 1.08 : 1) });
     if (!P.upg.campana) { A.play('bell', { vol: c ? 0.35 : 0.7 }); r = Math.max(r, c ? 6 : sprint ? 17 : 11); }
     if (!P.upg.mochila && (sprint || (!c && P.stepN % 2 === 0) || (c && P.stepN % 4 === 0))) { A.play('rattle', { vol: sprint ? 0.9 : c ? 0.3 : 0.55 }); r = Math.max(r, sprint ? 16 : c ? 4 : 9); }
     if (!P.upg.cantimplora && c && P.stepN % 3 === 0) { A.play('drip', { vol: 0.5 }); A.play('clack', { vol: 0.25 }); r = Math.max(r, 4.5); }
