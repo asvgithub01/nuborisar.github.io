@@ -267,7 +267,7 @@ function corpse(W, x, z, rot, helmetColor = 0xc8a020) {
   const g = new THREE.Group(), y = W.floorY(x, z), R = W.rng;
   if (A.muertos) g.add(deadHiker(R));
   if (helmetColor) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, 6.28, 0, 1.5), stdc(helmetColor, 0.45)); h.position.set(0.3 + R() * 0.15, 0.1, 0.22 + R() * 0.2); h.rotation.set(1.9 + R() * 0.5, R() * 6, 0.4); h.scale.set(1, 1.1, 1); g.add(h); }
-  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.position.set(x, y, z); g.rotation.y = rot; W.scene.add(g); return g;
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.position.set(x, y, z); g.rotation.y = rot; W.scene.add(g); (W.bodies = W.bodies || []).push({ x: x - Math.sin(rot) * 0.8, z: z - Math.cos(rot) * 0.8, y: y + 0.2 }); return g;
 }
 function oldTent(W, x, z, rot, color = 0x4f5a3a) {
   const grp = new THREE.Group(), sh = new THREE.Shape(); sh.moveTo(-1.1, 0); sh.lineTo(0, 1.25); sh.lineTo(1.1, 0); sh.lineTo(-1.1, 0);
@@ -316,6 +316,7 @@ export function itemVisual(item) {
     case 'powerbank': add(new THREE.BoxGeometry(0.07, 0.02, 0.14), stdc(0x15151a, 0.3), 0, 0.01, 0); break;
     case 'dinamita': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), stdc(0x9a2018, 0.8), i * 0.042 - 0.042, 0.02, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.14, 0.045, 0.03), stdc(0x111111, 0.9), 0, 0.02, 0); break;
     case 'spray': if (has('lubricant_spray')) { const c = spawn('lubricant_spray', 1.25); c.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setRGB(1, 0.45, 0.4); } }); g.add(c); break; } add(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 12), stdc(0xb01818, 0.4), 0, 0.09, 0); break;
+    case 'bomba_reloj': { const d = itemVisual('dinamita'); g.add(d); const c = spawn('alarm_clock_01'); c.position.set(0, 0.045, 0); c.scale.multiplyScalar(0.8); g.add(c); break; }
     case 'senuelo': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); add(new THREE.TorusGeometry(0.05, 0.006, 5, 14), stdc(0x8a7a5a, 1), 0.04, 0.008, 0.02, Math.PI / 2); break;
     case 'campana': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); break;
     default: add(new THREE.BoxGeometry(0.21, 0.004, 0.29), stdc(item === 'foto' ? 0xe8e6e0 : 0xd8cfae, 1), 0, 0.004, 0);
@@ -339,12 +340,12 @@ function buildDeep(W, R) {
   const pick = (id, item, n, node, a0, r0) => { const [x, z] = free(node, a0, r0); return addPickup(W, id, item, n, x, z); };
   W.zone('z_deep', N.S1.x, N.S1.z, 3.5); W.zone('z_deep2', N.S4.x, N.S4.z, 8); W.zone('z_deep3', N.S6.x, N.S6.z, 6);
   // S2: campamento de la expedición del 87
-  { const [x, z] = free(N.S2, 0.4, 2.5); oldTent(W, x, z, R() * 6, 0x5a4a34); const [cx, cz] = free(N.S2, 2.2, 2); corpse(W, cx, cz, R() * 6); pick('p_s2_pilas', 'pilas', 2, N.S2, 3.3); pick('p_s2_cuerda', 'cuerda', 2, N.S2, 4.4); pick('p_s2_botiquin', 'botiquin', 1, N.S2, 5.3, 3); pick('p_s2_beng', 'bengala', 2, N.S2, 1.2, 4); }
+  { const [x, z] = free(N.S2, 0.4, 2.5); oldTent(W, x, z, R() * 6, 0x5a4a34); const [cx, cz] = free(N.S2, 2.2, 2); corpse(W, cx, cz, R() * 6); pick('p_s2_pilas', 'pilas', 2, N.S2, 3.3); pick('p_s2_cuerda', 'cuerda', 2, N.S2, 4.4); pick('p_s2_botiquin', 'botiquin', 1, N.S2, 5.3, 3); pick('p_s2_beng', 'bengala', 2, N.S2, 1.2, 4); pick('p_s2_despertador', 'despertador', 1, N.S2, 5.9, 4); }
   // S3: sala lateral con estacas y latas
   { pick('p_s3_estaca', 'estaca', 3, N.S3, 0.5); pick('p_s3_latas', 'latas', 2, N.S3, 2.6); pick('p_s3_tela', 'tela', 2, N.S3, 4.2); const [cx, cz] = free(N.S3, 5.2, 2.5); corpse(W, cx, cz, R() * 6, 0); }
   // S4: la gran sima, con colgados
   if (A.muertos && A.muertos.colg_verde) { let n = 0; for (let i = 0; i < 80 && n < 4; i++) { const a = R() * 6.28, r = 2 + R() * 9, x = N.S4.x + Math.cos(a) * r, z = N.S4.z + Math.sin(a) * r, cy = W.ceilY(x, z), h = cy - W.floorY(x, z); if (W.dist(x, z) < 2.2 || h < 3.3 || h > 13 || W.blocked(x, z, 0.6)) continue;
-      const g = hangedHiker(R, Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3))); g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); const u = g.userData; W.anim.push((dt, t) => { u.swing.rotation.x = 0.035 * Math.sin((t || 0) * 0.9 + u.ph); u.swing.rotation.z = 0.025 * Math.sin((t || 0) * 0.63 + u.ph * 2); }); n++; } }
+      const g = hangedHiker(R, Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3))); g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); const u = g.userData; (W.bodies = W.bodies || []).push({ x: g.position.x, z: g.position.z, y: W.floorY(g.position.x, g.position.z) + 1.35, u }); W.anim.push((dt, t) => { u.kick = (u.kick || 0) * Math.exp(-dt * 0.55); u.swing.rotation.x = (0.035 + u.kick * 0.2) * Math.sin((t || 0) * (0.9 + u.kick) + u.ph); u.swing.rotation.z = (0.025 + u.kick * 0.1) * Math.sin((t || 0) * (0.63 + u.kick * 0.8) + u.ph * 2); }); n++; } }
   pick('p_s4_dinamita', 'dinamita', 1, N.S4, 1.0, 5); pick('p_s4_venda', 'venda', 2, N.S4, 3.6, 6); pick('p_s4_powerbank', 'powerbank', 1, N.S4, 5.0, 4);
   // S5 y S6: segundo nido, con huesos y lo que llevaban los que acabaron aquí
   { const f = N.S6; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = R() * 6, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (W.dist(x, z) > 1) { bonePile(W, x, z, 6 + (R() * 7 | 0), 0.9); if (R() < 0.6) { const s = skull(); s.position.set(x + R() - 0.5, W.floorY(x, z) + 0.09, z + R() - 0.5); s.rotation.set(R() - 0.5, R() * 6, R() - 0.5); scene.add(s); } } }
@@ -376,7 +377,7 @@ function buildDecor(W) {
   if (A.muertos && A.muertos.colg_verde) { const R = W.rng, list = [];
     const hang = (x, z) => { const cy = W.ceilY(x, z), h = cy - W.floorY(x, z), len = Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3)), g = hangedHiker(R, len);
       g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; W.scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); list.push([x, z]);
-      const u = g.userData; W.anim.push((dt, t) => { u.swing.rotation.x = 0.035 * Math.sin((t || 0) * 0.9 + u.ph); u.swing.rotation.z = 0.025 * Math.sin((t || 0) * 0.63 + u.ph * 2); }); };
+      const u = g.userData; (W.bodies = W.bodies || []).push({ x: g.position.x, z: g.position.z, y: W.floorY(g.position.x, g.position.z) + 1.35, u }); W.anim.push((dt, t) => { u.kick = (u.kick || 0) * Math.exp(-dt * 0.55); u.swing.rotation.x = (0.035 + u.kick * 0.2) * Math.sin((t || 0) * (0.9 + u.kick) + u.ph); u.swing.rotation.z = (0.025 + u.kick * 0.1) * Math.sin((t || 0) * (0.63 + u.kick * 0.8) + u.ph * 2); }); };
     for (const [n, a0] of [[N.C, 1], [N.D, 4], [N.E, 2.5], [N.F, 0.6], [N.F, 3.6], [N.F2, 5], [N.K, 1.5]]) { let done = false;
       for (let r = 2; r < 8 && !done; r += 0.75) for (let k = 0; k < 10 && !done; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (W.inHouse(x, z) || W.dist(x, z) < 2 || W.inWater(x, z) || list.some(q => Math.hypot(q[0] - x, q[1] - z) < 5)) continue;
         const h = W.ceilY(x, z) - W.floorY(x, z); if (h < 3.3 || h > 9) continue; hang(x, z); done = true; } }
@@ -385,7 +386,7 @@ function buildDecor(W) {
   corpse(W, N.D.x + 1.5, N.D.z - 2.2, 2.2); addPickup(W, 'p_d_tela', 'tela', 1, N.D.x + 1.0, N.D.z - 1.4); rockPile(W, 'rk_d', N.D.x - 1.5, N.D.z + 2); addPickup(W, 'p_d_estaca', 'estaca', 1, N.D.x + 2.2, N.D.z + 1.6);
   W.zone('z_fork', N.D.x, N.D.z, 4);
   // --- E: galería inundada
-  addPickup(W, 'p_a_beng', 'bengala', 2, N.A.x + 2.5, N.A.z + 2); addPickup(W, 'p_e_beng', 'bengala', 2, N.E.x - 4, N.E.z + 5); addPickup(W, 'p_f2_beng', 'bengala', 2, N.F2.x - 1, N.F2.z + 2); addPickup(W, 'p_k_beng', 'bengala', 2, N.K.x - 1, N.K.z + 3); addPickup(W, 'p_k_dinamita', 'dinamita', 1, N.K.x + 1.2, N.K.z + 2.6); addPickup(W, 'p_f2_dinamita', 'dinamita', 1, N.F2.x - 2.6, N.F2.z + 0.4);
+  addPickup(W, 'p_a_beng', 'bengala', 2, N.A.x + 2.5, N.A.z + 2); addPickup(W, 'p_e_beng', 'bengala', 2, N.E.x - 4, N.E.z + 5); addPickup(W, 'p_f2_beng', 'bengala', 2, N.F2.x - 1, N.F2.z + 2); addPickup(W, 'p_k_beng', 'bengala', 2, N.K.x - 1, N.K.z + 3); addPickup(W, 'p_k_dinamita', 'dinamita', 1, N.K.x + 1.2, N.K.z + 2.6); addPickup(W, 'p_e_despertador', 'despertador', 1, N.E.x - 3.4, N.E.z + 4.2); addPickup(W, 'p_f2_dinamita', 'dinamita', 1, N.F2.x - 2.6, N.F2.z + 0.4);
   addPickup(W, 'p_e_pilas', 'pilas', 1, N.E.x - 5, N.E.z + 4); addPickup(W, 'p_e_cuerda', 'cuerda', 1, N.E.x + 6, N.E.z - 3); rockPile(W, 'rk_e', N.DE.x + 0.8, N.DE.z);
   W.zone('z_water', N.E.x, N.E.z + 6, 5);
   { const e = N.E2; corpse(W, e.x + 2, e.z - 1.5, -1, 0x355a35); addNote(W, 'n_ranger', 'ranger', e.x + 1.2, e.z - 0.6); addPickup(W, 'p_llave', 'llave', 1, e.x + 2.2, e.z - 0.9); addPickup(W, 'p_pistola', 'pistola', 1, e.x + 2.9, e.z - 2.1); addPickup(W, 'p_e2_balas', 'balas', 3, e.x + 2.6, e.z - 2.5); addPickup(W, 'p_e2_venda', 'venda', 1, e.x + 0.6, e.z + 1.6); }

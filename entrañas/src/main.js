@@ -54,6 +54,7 @@ function onRead(id) {
 // ---------- interacción ----------
 function label(it) {
   switch (it.kind) {
+    case 'trap': return it.end < 0 ? 'Recoger la trampa' : 'Mover este extremo';
     case 'pickup': return `Coger ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`;
     case 'note': return 'Examinar';
     case 'door': return it.door.locked ? 'Puerta (cerrada con llave)' : it.door.open ? 'Cerrar puerta' : 'Abrir puerta';
@@ -65,9 +66,16 @@ function label(it) {
     case 'elevator': return 'Montacargas';
   }
 }
+// extremo de trampa que llevas en la mano: sigue al jugador hasta que lo clavas con E
+function carryEnd() { const c = G.carry; if (!c) return; const P = G.player, e = c.end ? c.t.b : c.t.a; if (c.t.dead) { G.carry = null; return; } e.x = P.pos.x - Math.sin(P.yaw) * 1.1; e.z = P.pos.z - Math.cos(P.yaw) * 1.1; c.t.cool = 1; c.t.layout(); }
+function fixEnd() { const c = G.carry, W = G.world, e = c.end ? c.t.b : c.t.a, o = c.end ? c.t.a : c.t.b, len = Math.hypot(e.x - o.x, e.z - o.z);
+  if (W.dist(e.x, e.z) < 0.3 || W.blocked(e.x, e.z, 0.05)) return G.toast('Aquí no se puede clavar');
+  if (len > 7) return G.toast('La cuerda no da para tanto (7 m)'); if (len < 0.6) return G.toast('Demasiado cerca del otro extremo');
+  for (const i of c.t.inters) i.on = true; G.carry = null; G.audio.play('pickup'); G.player.emit(4); G.toast('Extremo clavado'); }
 function interact(it) {
   const W = G.world, A = G.audio, P = G.player, inv = G.inv;
   switch (it.kind) {
+    case 'trap': { const t = it.trap; if (it.end < 0) { const id = t.type === 'estacas' ? 'trampa_estacas' : t.type === 'dinamita' ? 'trampa_dinamita' : 'trampa_latas'; t.dead = true; t.off(); scene.remove(t.obj); G.traps = G.traps.filter(q => q !== t); inv.add(id, 1); A.play('pickup'); P.emit(2.5); G.toast('+ ' + ITEMS[id].n); } else { G.carry = { t, end: it.end }; for (const i of t.inters) i.on = false; A.play('pickup'); G.toast('Llévalo adonde quieras y pulsa E para clavarlo'); } break; }
     case 'pickup': inv.add(it.item, it.n); it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); G.toast(`+ ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`);
       if (it.item === 'hacha') { P.weapon = 'hacha'; G.toast('[1] empuñar / guardar · CLIC golpear'); }
       if (it.item === 'cizalla') specimenBreak(); if (it.item === 'fusible') { G.noise(P.pos, 26, true); A.play('locked'); G.bark('Lo tengo. …Eso ha sonado demasiado.'); G.setObjective('Lleva el fusible al montacargas de la mina'); }
@@ -151,7 +159,7 @@ G.camp = async () => {
 function save() {
   const P = G.player, W = G.world; if (G.test) return;
   const s = { v: 1, variant: G.variant, pos: [P.pos.x, P.pos.z], yaw: P.yaw, health: P.health, batt: P.batt, phone: P.phone, weapon: P.weapon, bites: P.bites, upg: P.upg, inv: G.inv.items, flags: G.flags, taken: [...G.taken], notes: G.notesRead, vlogs: G.vlogs, objective: G.objective,
-    dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z]) };
+    dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z, ...(t.a ? [t.a.x, t.a.z, t.b.x, t.b.z] : [])]) };
   localStorage.setItem('edlt_save', JSON.stringify(s));
 }
 function applySave(s) {
@@ -164,7 +172,7 @@ function applySave(s) {
   for (const z of W.zones) z.done = Math.hypot(z.x - P.pos.x, z.z - P.pos.z) < 60 && (G.flags['zone_' + z.id] || false);
   if (G.flags.first) { G.flags.first = false; spawnFirst(); } if (s.secret && !s.dead.includes('specimen')) { const e = G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: !G.flags.cell, rot: 3 }); }
   for (const e of G.enemies.list) if (s.dead.includes(e.id)) G.enemies.kill(e);
-  for (const [type, x, y, z] of s.traps) G.inv.placeTrap(type, new THREE.Vector3(x, y, z), true);
+  for (const [type, x, y, z, ax, az, bx, bz] of s.traps) G.inv.placeTrap(type, new THREE.Vector3(x, y, z), true, ax != null && new THREE.Vector3(ax, 0, az), ax != null && new THREE.Vector3(bx, 0, bz));
   G.setObjective(s.objective || 'Encuentra una salida');
 }
 
@@ -181,7 +189,7 @@ function newGame(load, test) {
   G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1, bengala: 2 };
   spawnAll();
   // modo sigilo: sin hacha, revólver ni escopeta por el mapa; a cambio empiezas con material para una trampa
-  if (!load && !ARMS()) { G.flags.noArms = true; for (const it of G.world.inter) if (it.kind === 'pickup' && ['hacha', 'pistola', 'balas', 'escopeta', 'cartuchos'].includes(it.item)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } Object.assign(G.inv.items, { cuerda: 1, estaca: 2 }); }
+  if (!load && !ARMS()) { G.flags.noArms = true; for (const it of G.world.inter) if (it.kind === 'pickup' && ['pistola', 'balas', 'escopeta', 'cartuchos'].includes(it.item)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } Object.assign(G.inv.items, { cuerda: 1, estaca: 2 }); }
   if (load) { applySave(load); G.post.u.uFade.value = 1; G.startPlay(false); }
   else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
 }
@@ -206,7 +214,7 @@ addEventListener('keydown', (e) => {
   if (G.inv.isOpen) { if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') G.inv.close(); return; }
   switch (e.code) {
     case 'Tab': case 'KeyI': G.inv.open(); break;
-    case 'KeyE': if (P.target) interact(P.target); break;
+    case 'KeyE': if (G.carry) fixEnd(); else if (P.target) interact(P.target); break;
     case 'KeyF': P.setLight('flash'); break;
     case 'KeyG': P.setLight('lighter'); break;
     case 'KeyR': P.reload(); break;
@@ -227,7 +235,7 @@ document.addEventListener('pointerlockchange', () => { if (document.pointerLockE
 function pause(on) { if (on && G.state === 'play') { G.state = 'pause'; $('pause').classList.remove('hide'); document.exitPointerLock?.(); } else if (!on && G.state === 'pause') { $('pause').classList.add('hide'); G.state = 'play'; G.lock(); } }
 $('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => location.reload();
 $('breload').onclick = () => { sessionStorage.setItem('edlt_autoload', '1'); location.reload(); };
-const ARMS = () => localStorage.getItem('edlt_arms') !== '0', armsTxt = () => { $('barms').textContent = ARMS() ? 'MODO: CON ARMAS' : 'MODO: SIGILO (SIN ARMAS)'; }; armsTxt();
+const ARMS = () => localStorage.getItem('edlt_arms') !== '0', armsTxt = () => { $('barms').textContent = ARMS() ? 'MODO: CON ARMAS' : 'MODO: SIGILO (HACHA Y TRAMPAS)'; }; armsTxt();
 $('barms').onclick = () => { localStorage.setItem('edlt_arms', ARMS() ? '0' : '1'); armsTxt(); };
 $('bvoice').onclick = () => { G.audio.voiceOn = !G.audio.voiceOn; $('bvoice').textContent = 'VOZ: ' + (G.audio.voiceOn ? 'ACTIVADA' : 'DESACTIVADA'); };
 
@@ -237,7 +245,7 @@ function frame() { requestAnimationFrame(frame); const dt = Math.min(0.05, clock
 G.sim = (sec, keys = {}) => { for (let i = 0; i < sec * 30; i++) { Object.assign(inp.keys, keys); tick(1 / 30); } for (const k in keys) inp.keys[k] = false; };
 G.interact = (id) => interact(G.world.inter.find(i => i.id === id));
 function tick(dt) {
-  if (G.world && !G.world.deepReady) G.world.stream();
+  if (G.world && !G.world.deepReady) G.world.stream(); if (G.carry) carryEnd();
   const live = G.state !== 'pause' && G.state !== 'read' && G.state !== 'choice' && !(G.state === 'play' && G.inv.isOpen);
   if (live) {
     G.time += dt; const P = G.player, W = G.world, A = G.audio, t = G.time;
@@ -246,9 +254,9 @@ function tick(dt) {
     if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); G.gore.update(dt); boomT = Math.max(0, boomT - dt); boomL.intensity = 1400 * boomT * boomT; }
     if (G.state === 'play') {
       for (const z of W.zones) if (!z.done && Math.hypot(P.pos.x - z.x, P.pos.z - z.z) < z.r) { z.done = true; G.flags['zone_' + z.id] = true; onZone(z.id); }
-      for (const d of G.decoys) { d.t -= dt; if (d.boom) { d.tick -= dt; if (d.tick <= 0) { d.tick = 0.45; A.play('spray', { pos: d.pos, vol: 0.5, p: 1.8 }); } if (d.t <= 0) { d.ring = 0; scene.remove(d.obj); G.explode(d.pos); } continue; } if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play(d.snd || 'alarm', { pos: d.pos }); G.noise(d.pos, d.r || 28, false); } if (d.ring <= 0) { scene.remove(d.obj); if (d.back) addPickup(W, 'dyn' + (G.dynN = (G.dynN || 0) + 1), d.back, 1, d.pos.x, d.pos.z); } } } G.decoys = G.decoys.filter(d => d.ring > 0);
+      for (const d of G.decoys) { d.t -= dt; if (d.boom) { d.tick -= dt; if (d.tick <= 0) { d.tick = 0.45; A.play('spray', { pos: d.pos, vol: 0.5, p: 1.8 }); } if (d.t <= 0) { d.ring = 0; scene.remove(d.obj); G.explode(d.pos); } continue; } if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play(d.snd || 'alarm', { pos: d.pos }); G.noise(d.pos, d.r || 28, false); } if (d.ring <= 0) { scene.remove(d.obj); if (d.thenBoom) G.explode(d.pos); if (d.back) addPickup(W, 'dyn' + (G.dynN = (G.dynN || 0) + 1), d.back, 1, d.pos.x, d.pos.z); } } } G.decoys = G.decoys.filter(d => d.ring > 0);
       if (W.tv.on) { W.tv.nt = (W.tv.nt || 0) - dt; if (W.tv.nt <= 0) { W.tv.nt = 1.1; G.noise(W.tv.pos, 16, false); } W.tv.screen.material.color.setRGB(1.2 + Math.random(), 1.4 + Math.random(), 1.8 + Math.random()); }
-      const tg = P.target; $('prompt').innerHTML = tg ? `<b>E</b>${label(tg)}` : '';
+      const tg = P.target; $('prompt').innerHTML = G.carry ? '<b>E</b>Clavar el extremo aquí' : tg ? `<b>E</b>${label(tg)}` : '';
       $('noise').firstChild.style.width = clamp(P.noise / 18 * 100, 0, 100) + '%'; $('hp').firstChild.style.width = P.health + '%'; $('st').firstChild.style.width = P.stamina * 100 + '%';
       $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'escopeta' ? ' · ' + G.inv.count('cartuchos') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
       heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;

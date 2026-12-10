@@ -21,10 +21,12 @@ export function makeEnemies(G) {
   // ruido flojo: se para, gruñe y se yergue moviendo la cabeza para localizarlo; después va a mirar
   E.alertTo = (e, pos) => { setState(e, 'alert', 2.6 + Math.random() * 1.2); e.nap = false; e.heard.set(pos.x, 0, pos.z); e.path = null; AU.play('alert', { pos: e.pos, p: 0.9 + Math.random() * 0.25 }); };
   const wake = (e) => { if (e.hide === 'techo') { setState(e, 'drop', 0.55); AU.play('screech', { pos: e.pos, p: 1.2 }); G.onHeard(); } else { e.C.squat = 0; e.C.hunch = 0.5; E.hunt(e, G.player.pos); } };
+  // La roca apaga el ruido: por fuerte que sea no se oye a más de 45 m, y solo acuden los 4 más cercanos (el resto son los refuerzos de E.summon)
   E.hear = (pos, R, byPlayer) => {
-    for (const e of E.list) {
-      if (e.state === 'dead' || e.state === 'stun') continue; const d = Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z), near = byPlayer && R >= 4 && d <= 5;   // a menos de 5 m oye cualquier ruido que no sea ir agachado
-      if (d > R && !near) continue; const loud = R >= 13 || R - d > 7;
+    R = Math.min(R, 45); let quota = 4; const D = (e) => Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z);
+    for (const e of [...E.list].sort((a, b) => D(a) - D(b))) {
+      if (e.state === 'dead' || e.state === 'stun') continue; const d = D(e), near = byPlayer && R >= 4 && d <= 5;   // a menos de 5 m oye cualquier ruido que no sea ir agachado
+      if (d > R && !near) continue; if (e.state !== 'hunt' && e.state !== 'attack' && d > 6 && quota-- <= 0) continue; const loud = R >= 13 || R - d > 7;
       if (e.state === 'drop') continue; if (e.state === 'hidden') { if (d < R * 0.45) wake(e); continue; }
       if (e.state === 'sleep') { if (d < R * 0.42) E.hunt(e, pos); else if (near) { E.alertTo(e, pos); e.nap = true; e.alert = 1; } continue; }
       if (e.state === 'attack') continue;
@@ -45,9 +47,11 @@ export function makeEnemies(G) {
   // refuerzos: un ruido fuerte hace acudir de 1 a 4 criaturas que no estaban a la vista; contestan aullando desde lejos y corren hacia el ruido
   let sumT = 0, sumN = 0; E.alarm = 0;
   E.summon = (pos, r) => {
-    if (sumT > 0) return 0; const P = G.player, have = E.list.filter(e => e.sum && e.state !== 'dead').length; let n = Math.min(4 - have, r >= 100 ? 2 + ((Math.random() * 3) | 0) : r >= 60 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1 + (Math.random() < 0.25 ? 1 : 0));   // un disparo trae a 2; solo la escopeta o la dinamita pueden traer a 4 if (n <= 0) return 0;
+    if (sumT > 0) return 0; const P = G.player, have = E.list.filter(e => e.sum && e.state !== 'dead').length; let n = Math.min(4 - have, r >= 100 ? 2 + ((Math.random() * 3) | 0) : r >= 60 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1 + (Math.random() < 0.25 ? 1 : 0)); if (n <= 0) return 0;
+    let tx = pos.x, tz = pos.z; snap: for (let q = 0; q < 3.1 && !W.navOk(tx, tz); q += 0.5) for (let a = 0; a < 6.28; a += 0.6) { const qx = pos.x + Math.cos(a) * q, qz = pos.z + Math.sin(a) * q; if (W.navOk(qx, qz)) { tx = qx; tz = qz; break snap; } }
+    { const H = W.HOUSE, hx = H.x0 - 5, hz = (H.z0 + H.z1) / 2; if (W.inHouse(tx, tz) && W.navOk(hx, hz) && !W.findPath(hx, hz, tx, tz)) { tx = hx; tz = hz; } }   // encerrado en la casa: acuden a la puerta
     let made = 0; for (let i = 0; i < 90 && made < n; i++) { const a = Math.random() * 6.28, d = 15 + Math.random() * 16, x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d;
-      if (!W.navOk(x, z) || W.inHouse(x, z) || Math.hypot(x - P.pos.x, z - P.pos.z) < 13 || W.navLine(x, z, P.pos.x, P.pos.z)) continue; const path = W.findPath(x, z, pos.x, pos.z); if (!path || path.length > 70) continue;
+      if (!W.navOk(x, z) || W.inHouse(x, z) || Math.hypot(x - P.pos.x, z - P.pos.z) < 13 || W.navLine(x, z, P.pos.x, P.pos.z)) continue; const path = W.findPath(x, z, tx, tz); if (!path || path.length > 130) continue;
       const e = E.spawn('s' + (sumN++), x, z, { mode: 'still' }); e.sum = true; e.away = 0; e.call = 0.5 + made * 0.9 + Math.random() * 0.5; e.heard.set(pos.x, 0, pos.z); e.state = 'call'; made++; }
     if (!made) return 0; sumT = 50; E.alarm = 14; G.onHeard();
     for (let k = 0; k < 2 + made; k++) setTimeout(() => AU.play('screech', { vol: 0.16 + Math.random() * 0.2, p: 0.75 + Math.random() * 0.4 }), 300 + k * 650 + Math.random() * 500);   // más aullidos, lejos, contestando
@@ -110,11 +114,11 @@ export function makeEnemies(G) {
       }
       if (e.state !== 'hunt' && e.state !== 'attack') { e.clickT -= dt; if (e.clickT <= 0) { e.clickT = e.state === 'listen' ? 1 + Math.random() * 1.5 : 3 + Math.random() * 6; AU.play('click', { pos: e.pos, p: 0.85 + Math.random() * 0.4, vol: 0.9 }); } }
       // trampas
-      for (const t of G.traps) { if (t.cool > 0 || Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) > 0.9) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
+      for (const t of G.traps) { if (t.cool > 0 || t.dead || !t.hit(e.pos)) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
       C.tick(dt, time);
     }
     if (gone) for (const e of gone) { G.scene.remove(e.C.g); E.list.splice(E.list.indexOf(e), 1); }
-    G.traps = G.traps.filter(t => { t.cool = Math.max(0, (t.cool || 0) - dt); return !t.dead; });
+    G.traps = G.traps.filter(t => { t.cool = Math.max(0, (t.cool || 0) - dt); if (t.dead) { t.off(); if (G.carry && G.carry.t === t) G.carry = null; } return !t.dead; });
     E.nearest = nearest; E.hunting = hunting;
   };
   return E;

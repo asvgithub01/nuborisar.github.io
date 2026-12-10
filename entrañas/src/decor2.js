@@ -14,7 +14,9 @@ export function extraDecor(W, rock) {
 
   // --- rocas pegadas a las paredes y guijarros sueltos por todas las galerías
   { let n = 0; for (let i = 0; i < 9000 && n < 190; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist0(x, z); if (d < 0.1 || d > 1.2 || nearHouse(x, z) || W.inWater(x, z)) continue;
-      const s = Math.min(0.3 + R() * R() * 1.5, 0.45 + d * 1.1), r = rock(W, s); r.position.set(x, W.terrainY(x, z) - s * 0.2, z); r.rotation.set((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6); scene.add(r); W.cull.push(r); n++; if (Math.abs(W.dist(x, z) - d) > 0.3) r.scale.setScalar(0.001); }
+      const s = Math.min(0.3 + R() * R() * 1.5, 0.45 + d * 1.1), r = rock(W, s); r.position.set(x, W.terrainY(x, z) - s * 0.2, z); r.rotation.set((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6); scene.add(r); W.cull.push(r); n++; if (Math.abs(W.dist(x, z) - d) > 0.3) r.scale.setScalar(0.001);
+      // las rocas grandes cortan el paso (antes se atravesaban y se veía a través); donde estrecharían un pasillo se quedan en piedra pequeña
+      else if (s >= 0.65) { const gx = W.dist(x + 0.4, z) - W.dist(x - 0.4, z), gz = W.dist(x, z + 0.4) - W.dist(x, z - 0.4), gl = Math.hypot(gx, gz) || 1, rr = s * 0.36; if (W.dist(x + gx / gl * (rr + 1.3), z + gz / gl * (rr + 1.3)) > d + 0.9) W.addCol(x - rr, z - rr, x + rr, z + rr); else r.scale.multiplyScalar(0.55 / s); } }
     n = 0; for (let i = 0; i < 6000 && n < 150; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist0(x, z); if (d < 0.5 || nearHouse(x, z)) continue;
       const s = 0.07 + R() * 0.16, r = rock(W, s, true); r.position.set(x, W.terrainY(x, z) - s * 0.15, z); r.rotation.set((R() - 0.5), R() * 6.28, (R() - 0.5)); scene.add(r); W.cull.push(r); n++; if (Math.abs(W.dist(x, z) - d) > 0.3) r.scale.setScalar(0.001); } }
 

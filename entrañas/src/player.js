@@ -16,7 +16,7 @@ export function makePlayer(G) {
   const cam = G.camera, W = G.world, A = G.audio;
   const P = {
     pos: new THREE.Vector3(W.N.A.x + 3, 0, W.N.A.z + 0.5), yaw: -Math.PI / 2, pitch: 0, eyeCur: 1.65, crouch: false, health: 100, stamina: 1, flashOn: false, batt: 100, lighterOn: false, nv: false, phone: 65,
-    weapon: null, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
+    weapon: null, headTop: 0, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
   };
   P.pos.y = W.floorY(P.pos.x, P.pos.z);
   // --- luces
@@ -86,7 +86,12 @@ export function makePlayer(G) {
   P.attack = () => {
     if (P.cd > 0 || P.frozen || !P.weapon) return; const E = G.enemies, d = P.dir();
     const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
-    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55)); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); } else P.emit(4); }, 180); }
+    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55)); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }
+        else { // cuerpos: enemigos muertos, excursionistas tendidos y colgados; se les puede seguir dando (salpica, suena y los colgados se balancean)
+          const f2 = new THREE.Vector3(d.x, 0, d.z).normalize(), near = (x, z) => { const dx = x - P.pos.x, dz = z - P.pos.z, l = Math.hypot(dx, dz); return l < 2.1 && (l < 0.9 || (dx * f2.x + dz * f2.z) / l > 0.55); };
+          const body = E.list.find(e => e.state === 'dead' && near(e.pos.x, e.pos.z)), b = body ? { x: body.pos.x, z: body.pos.z, y: body.pos.y + 0.3 } : (W.bodies || []).find(q => near(q.x, q.z));
+          if (b) { A.play('hit', { vol: 0.8 }); A.play('gore'); const l = Math.hypot(b.x - P.pos.x, b.z - P.pos.z) || 1; G.gore.burst(tmp.set(b.x, b.y, b.z), (b.x - P.pos.x) / l, (b.z - P.pos.z) / l, 9, 2.2); G.flags.gore = Math.min(1, (G.flags.gore || 0) + 0.03); P.bloody(); P.shake = 0.35; P.swing = Math.min(P.swing, 0.45); P.emit(6); if (b.u) b.u.kick = Math.min(1.6, (b.u.kick || 0) + 1); if (body) { body.C.g.rotation.y += (Math.random() - 0.5) * 0.25; body.pos.x += (b.x - P.pos.x) / l * 0.06; body.pos.z += (b.z - P.pos.z) / l * 0.06; } }
+          else P.emit(4); } }, 180); }
     else if (P.weapon === 'pistola') { if (!G.inv.has('balas')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('balas', 1); P.cd = 0.7; P.swing = 0.6; A.play('gun'); P.shake = 0.35; G.flash(); P.emit(95); const hit = cone(45, 0.992).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0] || cone(4, 0.9)[0]; if (hit) E.damage(hit, 500); }
     else if (P.weapon === 'escopeta') { if (!G.inv.has('cartuchos')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('cartuchos', 1); P.cd = 1.3; P.swing = 1; A.play('shotgun'); setTimeout(() => A.play('pump'), 560); P.shake = 0.75; G.flash(); P.emit(120);
       const hit = [...new Set([...cone(13, 0.94), ...cone(4.5, 0.8)])]; hit.forEach(e => { const dd = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); E.damage(e, dd < 8 ? 500 : 60, { shot: true, push: dd < 5 ? 1.5 : 0.7 }); if (dd < 3) G.gore.screen(1); }); if (hit.length) A.play('gore'); P.bloody(); }
@@ -145,7 +150,9 @@ export function makePlayer(G) {
     // cámara
     if (!G.selfie) {
       const bobY = Math.sin(P.bob * 2) * 0.035, bobX = Math.cos(P.bob) * 0.02;
-      cam.position.set(P.pos.x, P.pos.y + P.eyeCur + bobY, P.pos.z); cam.rotation.order = 'YXZ'; cam.rotation.set(P.pitch + (Math.random() - 0.5) * P.shake * 0.08, P.yaw + (Math.random() - 0.5) * P.shake * 0.08, bobX * 0.4 + (Math.random() - 0.5) * P.shake * 0.05);
+      // junto a las paredes el techo baja: la cámara nunca sube por encima de la roca (agacha la cabeza), así no se ve a través
+      let top = 99; if (!W.inHouse(P.pos.x, P.pos.z)) { for (const [ox, oz] of [[0, 0], [0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]]) top = Math.min(top, W.ceilY(P.pos.x + ox, P.pos.z + oz)); top -= 0.2; } P.headTop += (Math.min(top, P.pos.y + P.eyeCur + bobY) - P.headTop) * Math.min(1, dt * 14); if (Math.abs(P.headTop - (P.pos.y + P.eyeCur)) > 1.5) P.headTop = Math.min(top, P.pos.y + P.eyeCur);
+      cam.position.set(P.pos.x, Math.max(P.pos.y + 0.55, Math.min(top, P.headTop)), P.pos.z); cam.rotation.order = 'YXZ'; cam.rotation.set(P.pitch + (Math.random() - 0.5) * P.shake * 0.08, P.yaw + (Math.random() - 0.5) * P.shake * 0.08, bobX * 0.4 + (Math.random() - 0.5) * P.shake * 0.05);
       P.placeHands(dt);
       vm.position.set(Math.cos(P.bob) * 0.008, Math.abs(Math.sin(P.bob)) * 0.01 - (P.crouch ? 0.02 : 0), 0); vm.visible = !P.nv;
 
