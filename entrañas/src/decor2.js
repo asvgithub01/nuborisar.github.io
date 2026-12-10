@@ -13,10 +13,10 @@ export function extraDecor(W, rock) {
   const HX = (lx) => H.x0 + lx, HZ = (lz) => H.z0 + lz, nearHouse = (x, z) => x > H.x0 - 3 && x < H.x1 + 3 && z > H.z0 - 3 && z < H.z1 + 3;
 
   // --- rocas pegadas a las paredes y guijarros sueltos por todas las galerías
-  { let n = 0; for (let i = 0; i < 9000 && n < 190; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist(x, z); if (d < 0.1 || d > 1.2 || nearHouse(x, z) || W.inWater(x, z)) continue;
-      const s = Math.min(0.3 + R() * R() * 1.5, 0.45 + d * 1.1), r = rock(W, s); r.position.set(x, W.terrainY(x, z) - s * 0.2, z); r.rotation.set((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6); scene.add(r); W.cull.push(r); n++; }
-    n = 0; for (let i = 0; i < 6000 && n < 150; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist(x, z); if (d < 0.5 || nearHouse(x, z)) continue;
-      const s = 0.07 + R() * 0.16, r = rock(W, s, true); r.position.set(x, W.terrainY(x, z) - s * 0.15, z); r.rotation.set((R() - 0.5), R() * 6.28, (R() - 0.5)); scene.add(r); W.cull.push(r); n++; } }
+  { let n = 0; for (let i = 0; i < 9000 && n < 190; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist0(x, z); if (d < 0.1 || d > 1.2 || nearHouse(x, z) || W.inWater(x, z)) continue;
+      const s = Math.min(0.3 + R() * R() * 1.5, 0.45 + d * 1.1), r = rock(W, s); r.position.set(x, W.terrainY(x, z) - s * 0.2, z); r.rotation.set((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6); scene.add(r); W.cull.push(r); n++; if (Math.abs(W.dist(x, z) - d) > 0.3) r.scale.setScalar(0.001); }
+    n = 0; for (let i = 0; i < 6000 && n < 150; i++) { const x = 12 + R() * 196, z = 44 + R() * 112, d = W.dist0(x, z); if (d < 0.5 || nearHouse(x, z)) continue;
+      const s = 0.07 + R() * 0.16, r = rock(W, s, true); r.position.set(x, W.terrainY(x, z) - s * 0.15, z); r.rotation.set((R() - 0.5), R() * 6.28, (R() - 0.5)); scene.add(r); W.cull.push(r); n++; if (Math.abs(W.dist(x, z) - d) > 0.3) r.scale.setScalar(0.001); } }
 
   // --- sala de la caída: bloques grandes del derrumbe
   put('boulder_01', N.A.x - 1.2, N.A.z + 1.9, 0.8, { s: 0.9, dy: -0.15 }); put('boulder_01', N.A.x + 2.1, N.A.z - 1.5, 3.6, { s: 0.6, dy: -0.1 });

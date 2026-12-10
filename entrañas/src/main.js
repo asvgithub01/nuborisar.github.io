@@ -103,12 +103,27 @@ function onZone(id) {
     case 'z_house': A.play('tension'); A.play('moan', { vol: 0.8 }); G.bark('No. No puede ser. Eso es… ¿una casa?'); G.setObjective('Entra en la casa'); break;
     case 'z_living': G.queueVlog('house', 9); break;
     case 'z_lab': A.play('tension'); G.bark('Un laboratorio. Detrás de la pared, todo este tiempo.'); break;
+    case 'z_deep': A.play('tension'); G.bark('Esto baja. Y no sale en ningún mapa.'); break;
+    case 'z_deep2': A.play('moan', { vol: 0.8 }); G.bark('Madre mía. Aquí cabe una catedral. Y cuelgan… no mires arriba.'); break;
+    case 'z_deep3': A.play('tension'); G.bark('Otro nido. ¿Cuántos hay aquí abajo?'); break;
     case 'z_mine': G.bark('Una mina. Raíles. Esto tiene que subir a alguna parte.'); break;
     case 'z_end': G.setObjective(f.fuse ? 'Sube al montacargas' : 'Pon en marcha el montacargas'); G.queueVlog('mine', 4); break;
   }
 }
 const R = (...names) => names.map(n => G.world.N[n]);
 function spawnFirst() { if (G.flags.first) return; G.flags.first = true; G.enemies.spawn('e1', G.world.N.G.x, G.world.N.G.z, { mode: 'circle', r: 3.4 }); }
+// criaturas de las Profundidades: se ponen cuando la zona termina de cargarse por detrás
+function spawnDeep() {
+  const E = G.enemies, W = G.world, N = W.N; if (E.list.some(e => e.id === 'd1')) return;
+  const at = (n, a0, r0 = 2) => { for (let r = r0; r < 9; r += 0.7) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (W.navOk(x, z) && W.dist(x, z) > 1.4) return [x, z]; } return [n.x, n.z]; };
+  const put = (id, n, a, o, r) => { const [x, z] = at(n, a, r); return E.spawn(id, x, z, o); };
+  put('d1', N.S2, 1.2, { mode: 'circle', r: 4 }, 3); put('d2', N.S3, 3.5, { mode: 'still' }); put('d3', N.S4, 0.3, { mode: 'circle', r: 6 }, 5); put('d4', N.S4, 3.4, { mode: 'still' }, 6);
+  put('d5', N.S6, 0.6, { sleep: true, rot: 1 }); put('d6', N.S6, 2.7, { sleep: true, rot: 4 }); put('d7', N.S6, 4.8, { sleep: true, rot: 2.4 }, 3); put('d8', N.S7, 2, { mode: 'circle', r: 3 });
+  const spot = (n, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z); if (h > 2.6 && h < 5.5 && W.dist(x, z) > 1.2) return [x, z]; } return null; };
+  [['d9', N.S1, 1], ['d10', N.S5, 2], ['d11', N.S8, 4]].forEach(([id, n, a]) => { const p = spot(n, a); if (p) E.spawn(id, p[0], p[1], { hide: 'techo' }); });
+  for (const e of E.list) if (/^d\d/.test(e.id) && (G.deadIds || []).includes(e.id)) E.kill(e);
+  for (const it of W.inter) if (it.on && (G.taken.has(it.id) || (G.flags.noArms && it.kind === 'pickup' && ['balas', 'cartuchos'].includes(it.item)))) { it.on = false; if (it.obj) scene.remove(it.obj); }
+}
 function spawnAll() {
   G.gore.clear(); G.flags.gore = G.flags.gore || 0; G.player.bloody();
   const E = G.enemies, N = G.world.N, H = G.world.HOUSE;
@@ -119,6 +134,7 @@ function spawnAll() {
   E.spawn('e8', N.K.x - 3, N.K.z - 2, { mode: 'circle', r: 3 });
   // escondidos: busca cerca de cada sitio un punto con techo a mano (para colgarse) o pegado a la pared (para agazaparse)
   const W = G.world, spot = (n, techo, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z) || W.inHouse(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z), d = W.dist(x, z); if (techo ? h > 2.6 && h < 5.5 && d > 1.2 : d > 0.85 && d < 1.5) return [x, z]; } return null; };
+  if (W.deepReady) spawnDeep(); else W.onDeep = spawnDeep;
   [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h8', N.C, 0, 5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
 }
 G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
@@ -139,7 +155,7 @@ function save() {
   localStorage.setItem('edlt_save', JSON.stringify(s));
 }
 function applySave(s) {
-  const P = G.player, W = G.world; G.variant = s.variant; P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; if (s.notes.includes('martha') || s.secret) G.flags.knowShelf = true; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
+  const P = G.player, W = G.world; G.variant = s.variant; G.deadIds = s.dead; if (s.pos[1] > 150) W.stream(true); P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; if (s.notes.includes('martha') || s.secret) G.flags.knowShelf = true; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
   for (const it of W.inter) if (G.taken.has(it.id)) { it.on = false; if (it.obj) scene.remove(it.obj); }
   for (const [id, open, locked] of s.doors) { const d = W.doors.find(d => d.id === id); if (d) { d.locked = locked; d.set(open); d.t = open ? 1 : 0; d.apply(d.t); } }
   for (const l of W.lamps) if (s.lamps.includes(l.id)) l.set(true);
@@ -175,9 +191,9 @@ function testGame() {
   $('menu').classList.add('hide'); G.audio.init(); const N = G.world.N;
   G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'movil', 'hacha', 'pistola', 'escopeta', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
   spawnAll(); spawnFirst(); G.variant = VARIANTS[0]; G.flags.knowShelf = true;
-  const go = (n) => { let x = n.x, z = n.z; for (let r = 0; r < 12 && G.world.blocked(x, z, 0.5); r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const qx = n.x + Math.cos(a) * r, qz = n.z + Math.sin(a) * r; if (!G.world.blocked(qx, qz, 0.5)) { x = qx; z = qz; break; } } G.tp(x, z); pause(false); };
+  const go = (n) => { G.world.stream(true); let x = n.x, z = n.z; for (let r = 0; r < 12 && G.world.blocked(x, z, 0.5); r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const qx = n.x + Math.cos(a) * r, qz = n.z + Math.sin(a) * r; if (!G.world.blocked(qx, qz, 0.5)) { x = qx; z = qz; break; } } G.tp(x, z); pause(false); };
   const bar = $('tpbar'); bar.classList.remove('hide'); bar.innerHTML = '<div style="letter-spacing:.3em;font-size:11px;opacity:.6;margin-bottom:6px">MODO PRUEBA · IR A</div>';
-  [['Campamento', N.A], ['Derrumbe', N.D], ['Bifurcación', N.G], ['Lago', N.E], ['Nido', N.F], ['Casa', { x: G.world.HOUSE.x0 - 3, z: (G.world.HOUSE.z0 + G.world.HOUSE.z1) / 2 }], ['Mina', N.I], ['Montacargas', N.K]].forEach(([t, n]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t.toUpperCase(); b.onclick = () => go(n); bar.appendChild(b); });
+  [['Campamento', N.A], ['Derrumbe', N.D], ['Bifurcación', N.G], ['Lago', N.E], ['Nido', N.F], ['Casa', { x: G.world.HOUSE.x0 - 3, z: (G.world.HOUSE.z0 + G.world.HOUSE.z1) / 2 }], ['Mina', N.I], ['Montacargas', N.K], ['Profundidades', N.S2], ['La sima', N.S4], ['Nido hondo', N.S6], ['Lo más hondo', N.S7]].forEach(([t, n]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t.toUpperCase(); b.onclick = () => go(n); bar.appendChild(b); });
   $('testtag').classList.remove('hide'); G.startPlay(true); setTimeout(() => G.toast('MODO PRUEBA: equipo completo, inmortal y sin gastar pilas. [ESC] para saltar de zona.'), 9000);
 }
 
@@ -221,6 +237,7 @@ function frame() { requestAnimationFrame(frame); const dt = Math.min(0.05, clock
 G.sim = (sec, keys = {}) => { for (let i = 0; i < sec * 30; i++) { Object.assign(inp.keys, keys); tick(1 / 30); } for (const k in keys) inp.keys[k] = false; };
 G.interact = (id) => interact(G.world.inter.find(i => i.id === id));
 function tick(dt) {
+  if (G.world && !G.world.deepReady) G.world.stream();
   const live = G.state !== 'pause' && G.state !== 'read' && G.state !== 'choice' && !(G.state === 'play' && G.inv.isOpen);
   if (live) {
     G.time += dt; const P = G.player, W = G.world, A = G.audio, t = G.time;

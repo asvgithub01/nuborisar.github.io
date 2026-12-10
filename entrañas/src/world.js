@@ -8,36 +8,42 @@ import { skull, bonePile } from './huesos.js';
 import { flareMesh } from './hands.js';
 export { skull, bonePile };
 
-export const CS = 0.5, OX = 10, OZ = 40, NX = 420, NZ = 240;
+// NZ0: filas de la cueva original (z < 160). Las de más al sur son las Profundidades, que se calculan y se construyen por detrás mientras juegas (W.stream)
+export const CS = 0.5, OX = 10, OZ = 40, NX = 420, NZ = 390, NZ0 = 240;
 export const N = {
   A: { x: 30, z: 100, r: 7, y: 0 }, B: { x: 48, z: 95, r: 3, y: -1 }, C: { x: 66, z: 104, r: 8.5, y: -2 }, D: { x: 86, z: 98, r: 4.5, y: -3 },
   DE: { x: 88, z: 84, r: 2.6, y: -4.5 }, E: { x: 94, z: 70, r: 9.5, y: -6.1 }, E2: { x: 112, z: 58, r: 5.5, y: -6.2 },
   DF: { x: 88, z: 114, r: 2.6, y: -4 }, F: { x: 98, z: 128, r: 10, y: -5 }, F2: { x: 116, z: 140, r: 5, y: -5.5 },
   G: { x: 104, z: 98, r: 3, y: -4.5 }, H: { x: 138, z: 98, r: 22, y: -6 }, EH: { x: 116, z: 74, r: 2.6, y: -6 }, FH: { x: 118, z: 122, r: 2.6, y: -5.5 },
   I: { x: 166, z: 98, r: 3.2, y: -6, mine: 1 }, J: { x: 184, z: 91, r: 2.8, y: -5.5, mine: 1 }, K: { x: 200, z: 96, r: 6, y: -5, mine: 1 },
+  // las Profundidades: se entra por el fondo de la galería sur (F2)
+  S1: { x: 122, z: 164, r: 3, y: -7.5, deep: 1 }, S2: { x: 130, z: 182, r: 8.5, y: -9.5, deep: 1 }, S3: { x: 106, z: 192, r: 6.5, y: -10.5, deep: 1 }, S4: { x: 154, z: 198, r: 12, y: -11.5, deep: 1 },
+  S5: { x: 176, z: 184, r: 4, y: -10.5, deep: 1 }, S6: { x: 190, z: 202, r: 7.5, y: -11.5, deep: 1 }, S7: { x: 138, z: 222, r: 6.5, y: -13, deep: 1 }, S8: { x: 116, z: 212, r: 2.8, y: -12, deep: 1 },
 };
-const SEG = [['A', 'B', 2.6], ['B', 'C', 2.6], ['C', 'D', 2.8], ['D', 'DE', 2.4], ['DE', 'E', 2.4], ['E', 'E2', 2.6], ['D', 'DF', 2.4], ['DF', 'F', 2.4], ['F', 'F2', 2.5], ['D', 'G', 2.6], ['G', 'H', 2.6], ['E', 'EH', 2.4], ['EH', 'H', 2.4], ['F', 'FH', 2.4], ['FH', 'H', 2.4], ['H', 'I', 2.8], ['I', 'J', 2.8, 1], ['J', 'K', 2.8, 1]];
+const SEG = [['A', 'B', 2.6], ['B', 'C', 2.6], ['C', 'D', 2.8], ['D', 'DE', 2.4], ['DE', 'E', 2.4], ['E', 'E2', 2.6], ['D', 'DF', 2.4], ['DF', 'F', 2.4], ['F', 'F2', 2.5], ['D', 'G', 2.6], ['G', 'H', 2.6], ['E', 'EH', 2.4], ['EH', 'H', 2.4], ['F', 'FH', 2.4], ['FH', 'H', 2.4], ['H', 'I', 2.8], ['I', 'J', 2.8, 1], ['J', 'K', 2.8, 1],
+  ['F2', 'S1', 2.4, 0, 1], ['S1', 'S2', 2.5, 0, 1], ['S2', 'S3', 2.4, 0, 1], ['S2', 'S4', 2.8, 0, 1], ['S4', 'S5', 2.5, 0, 1], ['S5', 'S6', 2.5, 0, 1], ['S4', 'S7', 2.6, 0, 1], ['S3', 'S8', 2.3, 0, 1], ['S8', 'S7', 2.3, 0, 1]];
 export const HOUSE = { x0: 128, z0: 93, x1: 148, z1: 103, y: -6 };
 export const WATER_Y = -5.78;
 
 export function buildWorld(scene) {
   const W = { scene, cols: [], inter: [], zones: [], lamps: [], doors: [], anim: [], N, HOUSE };
-  const D = new Float32Array(NX * NZ), YF = new Float32Array(NX * NZ), YC = new Float32Array(NX * NZ);
+  const D = new Float32Array(NX * NZ), YF = new Float32Array(NX * NZ), YC = new Float32Array(NX * NZ), D0 = new Float32Array(NX * NZ0);   // D0: la cueva original sin las Profundidades (para repartir el atrezo igual que siempre)
   const prims = [];
-  for (const k in N) { const n = N[k]; prims.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, r: n.r, ya: n.y, yb: n.y, mine: n.mine }); }
-  for (const [a, b, r, mine] of SEG) prims.push({ ax: N[a].x, az: N[a].z, bx: N[b].x, bz: N[b].z, r, ya: N[a].y, yb: N[b].y, mine });
+  for (const k in N) { const n = N[k]; prims.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, r: n.r, ya: n.y, yb: n.y, mine: n.mine, deep: n.deep }); }
+  for (const [a, b, r, mine, deep] of SEG) prims.push({ ax: N[a].x, az: N[a].z, bx: N[b].x, bz: N[b].z, r, ya: N[a].y, yb: N[b].y, mine, deep });
   for (const p of prims) { p.dx = p.bx - p.ax; p.dz = p.bz - p.az; p.l2 = p.dx * p.dx + p.dz * p.dz; }
 
   // ---------- campo de distancias + alturas ----------
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-    const x = OX + i * CS, z = OZ + j * CS; let best = -1e9, bp = null, ws = 0, ys = 0;
+  const field = (ja, jb) => { for (let j = ja; j < jb; j++) for (let i = 0; i < NX; i++) {
+    const x = OX + i * CS, z = OZ + j * CS; let best = -1e9, bp = null, ws = 0, ys = 0, best0 = -1e9, bp0 = null;
     for (const p of prims) {
       let t = p.l2 > 0 ? ((x - p.ax) * p.dx + (z - p.az) * p.dz) / p.l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
       const ex = x - (p.ax + p.dx * t), ez = z - (p.az + p.dz * t), dist = Math.sqrt(ex * ex + ez * ez), v = p.r - dist;
-      if (v > best) { best = v; bp = p; }
+      if (v > best) { best = v; bp = p; } if (!p.deep && v > best0) { best0 = v; bp0 = p; }
       if (dist < p.r + 14) { const w = 1 / Math.pow(Math.max(dist - p.r * 0.6, 0.4), 3); ws += w; ys += w * (p.ya + (p.yb - p.ya) * t); }
     }
-    const k = j * NX + i; if (best < -6) { D[k] = best; continue; }
+    const k = j * NX + i; if (j < NZ0) D0[k] = best0 < -6 ? best0 : best0 + (fbm(x * 0.13, z * 0.13) - 0.5) * 2 * (bp0.mine ? 0.25 : Math.min(2.6, 0.32 * bp0.r)) + (fbm(x * 0.6 + 40, z * 0.6) - 0.5) * (bp0.mine ? 0.15 : 0.7);
+    if (best < -6) { D[k] = best; continue; }
     const amp = bp.mine ? 0.25 : Math.min(2.6, 0.32 * bp.r);
     let d = best + (fbm(x * 0.13, z * 0.13) - 0.5) * 2 * amp + (fbm(x * 0.6 + 40, z * 0.6) - 0.5) * (bp.mine ? 0.15 : 0.7);
     let yf = (ws > 0 ? ys / ws : 0) + (fbm(x * 0.22 + 7, z * 0.22) - 0.5) * (bp.mine ? 0.15 : 0.9) + (fbm(x * 1.3, z * 1.3 + 3) - 0.5) * 0.14;
@@ -52,12 +58,14 @@ export function buildWorld(scene) {
       h = Math.max(h, Math.min(2.2, d * 2.5));
     }
     D[k] = d; YF[k] = yf; YC[k] = yf + h;
-  }
+  } };
+  field(0, NZ0 + 2);
   const bil = (arr, x, z) => {
     const gx = clamp((x - OX) / CS, 0, NX - 1.001), gz = clamp((z - OZ) / CS, 0, NZ - 1.001), i = gx | 0, j = gz | 0, u = gx - i, v = gz - j, k = j * NX + i;
     return (arr[k] * (1 - u) + arr[k + 1] * u) * (1 - v) + (arr[k + NX] * (1 - u) + arr[k + NX + 1] * u) * v;
   };
   W.dist = (x, z) => bil(D, x, z);
+  W.dist0 = (x, z) => { const gx = clamp((x - OX) / CS, 0, NX - 1.001), gz = (z - OZ) / CS; if (gz >= NZ0 - 1.001) return -9; const i = gx | 0, j = Math.max(0, gz) | 0, u = gx - i, v = Math.max(0, gz) - j, k = j * NX + i; return (D0[k] * (1 - u) + D0[k + 1] * u) * (1 - v) + (D0[k + NX] * (1 - u) + D0[k + NX + 1] * u) * v; };
   W.terrainY = (x, z) => bil(YF, x, z);
   W.ceilY = (x, z) => bil(YC, x, z);
   W.inHouse = (x, z) => x > HOUSE.x0 - 2.3 && x < HOUSE.x1 && z > HOUSE.z0 && z < HOUSE.z1 && (x > HOUSE.x0 || (z > HOUSE.z0 + 3 && z < HOUSE.z0 + 7));
@@ -96,7 +104,7 @@ export function buildWorld(scene) {
 
   // ---------- malla por chunks ----------
   const CH = 30, grad = (arr, i, j) => { const i0 = Math.max(i - 1, 0), i1 = Math.min(i + 1, NX - 1), j0 = Math.max(j - 1, 0), j1 = Math.min(j + 1, NZ - 1); return [(arr[j * NX + i1] - arr[j * NX + i0]) / ((i1 - i0) * CS), (arr[j1 * NX + i] - arr[j0 * NX + i]) / ((j1 - j0) * CS)]; };
-  for (let cj = 0; cj < NZ - 1; cj += CH) for (let ci = 0; ci < NX - 1; ci += CH) {
+  const chunk = (ci, cj) => {
     const pos = [], nor = [], col = [], idx = [], map = new Map();
     const vert = (i, j, c) => {
       const key = (j * NX + i) * 2 + c; let v = map.get(key); if (v !== undefined) return v; v = pos.length / 3; map.set(key, v); const k = j * NX + i;
@@ -109,10 +117,11 @@ export function buildWorld(scene) {
       const a = vert(i, j, 0), b = vert(i, j + 1, 0), c = vert(i + 1, j, 0), d = vert(i + 1, j + 1, 0); idx.push(a, b, c, c, b, d);
       const a2 = vert(i, j, 1), b2 = vert(i, j + 1, 1), c2 = vert(i + 1, j, 1), d2 = vert(i + 1, j + 1, 1); idx.push(a2, c2, b2, c2, d2, b2);
     }
-    if (!idx.length) continue;
+    if (!idx.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     const m = new THREE.Mesh(g, rockMat); m.receiveShadow = true; m.castShadow = true; scene.add(m);
-  }
+  };
+  for (let cj = 0; cj < NZ0; cj += CH) for (let ci = 0; ci < NX - 1; ci += CH) chunk(ci, cj);
 
   // ---------- colisiones y navegación ----------
   const navBase = new Uint8Array(NX * NZ), navCnt = new Uint8Array(NX * NZ);
@@ -141,11 +150,11 @@ export function buildWorld(scene) {
   W.findPath = (sx, sz, tx, tz) => {
     const s = nearest(sx, sz), t = nearest(tx, tz); if (!s || !t) return null; const sk = s[1] * NX + s[0], tk = t[1] * NX + t[0]; stampN++;
     const heap = [], hf = []; const push = (k, f) => { let i = heap.length; heap.push(k); hf.push(f); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; heap[i] = heap[p]; hf[i] = hf[p]; i = p; } heap[i] = k; hf[i] = f; };
-    const pop = () => { const top = heap[0], lk = heap.pop(), lf = hf.pop(); const n = heap.length; if (n) { let i = 0; for (; ;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && hf[c + 1] < hf[c]) c++; if (hf[c] >= lf) break; heap[i] = heap[c]; hf[i] = hf[c]; i = c; } heap[i] = lk; hf[i] = lf; } return top; };
+    let popF = 0; const pop = () => { popF = hf[0]; const top = heap[0], lk = heap.pop(), lf = hf.pop(); const n = heap.length; if (n) { let i = 0; for (; ;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && hf[c + 1] < hf[c]) c++; if (hf[c] >= lf) break; heap[i] = heap[c]; hf[i] = hf[c]; i = c; } heap[i] = lk; hf[i] = lf; } return top; };
     const hfn = (k) => { const dx = Math.abs(k % NX - t[0]), dz = Math.abs((k / NX | 0) - t[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
     gS[sk] = 0; came[sk] = -1; stamp[sk] = stampN; push(sk, hfn(sk)); let it = 0, found = false;
-    while (heap.length && it++ < 60000) {
-      const k = pop(); if (k === tk) { found = true; break; } const i = k % NX, j = k / NX | 0, g = gS[k];
+    while (heap.length && it++ < 500000) {
+      const k = pop(); if (k === tk) { found = true; break; } if (popF - hfn(k) > gS[k] + 1e-3) continue; const i = k % NX, j = k / NX | 0, g = gS[k];
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (!walk(ni, nj)) continue; if (di && dj && (!walk(ni, j) || !walk(i, nj))) continue;
         const nk = nj * NX + ni, ng = g + (di && dj ? 1.414 : 1); if (stamp[nk] === stampN && gS[nk] <= ng) continue; stamp[nk] = stampN; gS[nk] = ng; came[nk] = k; push(nk, ng + hfn(nk));
@@ -172,20 +181,20 @@ export function buildWorld(scene) {
   const mites = [], tites = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
   const mineX = 160, nearNode = (x, z, r) => { for (const k in N) if (Math.hypot(x - N[k].x, z - N[k].z) < r) return true; return false; };
   for (let n = 0; n < 9000; n++) {
-    const x = OX + rng() * NX * CS, z = OZ + rng() * NZ * CS, d = W.dist(x, z); if (d < 0.7 || x > mineX) continue;
+    const x = OX + rng() * NX * CS, z = OZ + rng() * NZ0 * CS, d = W.dist0(x, z); if (d < 0.7 || x > mineX) continue; const skip = Math.abs(W.dist(x, z) - d) > 0.3;   // junto a la boca de las Profundidades la pared ya no está donde estaba: ahí no se pone nada
     const inH = x > HOUSE.x0 - 6 && x < HOUSE.x1 + 4 && z > HOUSE.z0 - 4 && z < HOUSE.z1 + 4;
     if (d < 1.7 && rng() < 0.75) { let s = 0.35 + rng() * 1.1;
       // las que abultan cortan el paso (al jugador y a ellos), salvo donde taparían un pasillo: ahí se quedan en piedra pequeña
       if (s >= 0.6) { const gx = W.dist(x + 0.4, z) - W.dist(x - 0.4, z), gz = W.dist(x, z + 0.4) - W.dist(x, z - 0.4), gl = Math.hypot(gx, gz) || 1, rr = s * 0.3;
-        if (d >= 0.75 && !nearNode(x, z, 2.2) && W.dist(x + gx / gl * (rr + 1.1), z + gz / gl * (rr + 1.1)) > d + 0.75) W.addCol(x - rr, z - rr, x + rr, z + rr); else s = 0.5; }
-      E.set((rng() - 0.5) * 0.25, rng() * 6.28, (rng() - 0.5) * 0.25); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + rng() * 1.2), s)).clone()); }
-    else if (d > 5.5 && !inH && !nearNode(x, z, 4) && rng() < 0.05) { const s = 1.6 + rng() * 1.8; E.set(0, rng() * 6.28, 0); mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.3, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); }
-    if (d > 1.0 && !inH && rng() < 0.5) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + rng() * 3.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + rng() * 0.9; E.set(0, rng() * 6.28, 0); tites.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } }
+        if (d >= 0.75 && !nearNode(x, z, 2.2) && W.dist(x + gx / gl * (rr + 1.1), z + gz / gl * (rr + 1.1)) > d + 0.75) skip || W.addCol(x - rr, z - rr, x + rr, z + rr); else s = 0.5; }
+      E.set((rng() - 0.5) * 0.25, rng() * 6.28, (rng() - 0.5) * 0.25); const mm = new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + rng() * 1.2), s)).clone(); skip || mites.push(mm); }
+    else if (d > 5.5 && !inH && !nearNode(x, z, 4) && rng() < 0.05) { const s = 1.6 + rng() * 1.8; E.set(0, rng() * 6.28, 0); if (!skip) { mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.3, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); } }
+    if (d > 1.0 && !inH && rng() < 0.5) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + rng() * 3.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + rng() * 0.9; E.set(0, rng() * 6.28, 0); skip || tites.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } }
   }
   mk(coneG(false), mites); mk(coneG(true), tites);
 
   // ---------- hongos bioluminiscentes ----------
-  { const list = []; for (let n = 0; n < 2600 && list.length < 900; n++) { const x = OX + rng() * NX * CS, z = OZ + rng() * NZ * CS, d = W.dist(x, z); if (d < 0.25 || d > 0.9 || x > mineX) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + rng() * h * 0.8; const c = 4 + (rng() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + rng() * 0.05; list.push(new THREE.Matrix4().compose(V.set(x + (rng() - 0.5) * 0.5, y0 + (rng() - 0.5) * 0.4, z + (rng() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
+  { const list = []; for (let n = 0; n < 2600 && list.length < 900; n++) { const x = OX + rng() * NX * CS, z = OZ + rng() * NZ0 * CS, d = W.dist0(x, z); if (d < 0.25 || d > 0.9 || x > mineX) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + rng() * h * 0.8; const c = 4 + (rng() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + rng() * 0.05; list.push(new THREE.Matrix4().compose(V.set(x + (rng() - 0.5) * 0.5, y0 + (rng() - 0.5) * 0.4, z + (rng() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
     const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.5, 1.0) }), list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); W.fungi = im; }
 
   // ---------- agua ----------
@@ -211,6 +220,24 @@ export function buildWorld(scene) {
   buildDecor(W);
   buildHouse(W);
   W.cull = []; extraDecor(W, rock);
+
+  // ---------- las Profundidades, por detrás: unas filas del campo por fotograma, luego un trozo de malla por fotograma, y al final el atrezo
+  let stJ = NZ0 + 2, stC = 0; const stList = []; for (let cj = NZ0; cj < NZ - 1; cj += CH) for (let ci = 0; ci < NX - 1; ci += CH) stList.push([ci, cj]); W.deepReady = false;
+  W.stream = (all) => { if (W.deepReady) return;
+    do {
+      if (stJ < NZ) { const jb = Math.min(NZ, stJ + 10); field(stJ, jb); for (let k = stJ * NX; k < jb * NX; k++) navBase[k] = D[k] > 0.8 ? 1 : 0; stJ = jb; }
+      else if (stC < stList.length) { let n = 0; while (stC < stList.length && n < 2) { const before = scene.children.length; chunk(stList[stC][0], stList[stC][1]); stC++; if (scene.children.length > before) n++; } }
+      else { const dr = mulberry(4242), ml = [], tl = [], fl = [];
+        for (let n = 0; n < 5200; n++) { const x = 92 + dr() * 110, z = 161 + dr() * 72, d = W.dist(x, z); if (d < 0.7) continue;
+          if (d < 1.7 && dr() < 0.75) { let s = 0.35 + dr() * 1.1; if (s >= 0.6) { const gx = W.dist(x + 0.4, z) - W.dist(x - 0.4, z), gz = W.dist(x, z + 0.4) - W.dist(x, z - 0.4), gl = Math.hypot(gx, gz) || 1, rr = s * 0.3; if (d >= 0.75 && !nearNode(x, z, 2.2) && W.dist(x + gx / gl * (rr + 1.1), z + gz / gl * (rr + 1.1)) > d + 0.75) W.addCol(x - rr, z - rr, x + rr, z + rr); else s = 0.5; }
+            E.set((dr() - 0.5) * 0.25, dr() * 6.28, (dr() - 0.5) * 0.25); ml.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + dr() * 1.2), s)).clone()); }
+          else if (d > 5.5 && !nearNode(x, z, 4) && dr() < 0.07) { const s = 1.6 + dr() * 2.2; E.set(0, dr() * 6.28, 0); ml.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.4, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); }
+          if (d > 1.0 && dr() < 0.55) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + dr() * 4.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + dr() * 0.9; E.set(0, dr() * 6.28, 0); tl.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } } }
+        mk(coneG(false), ml); mk(coneG(true), tl);
+        for (let n = 0; n < 1500 && fl.length < 520; n++) { const x = 92 + dr() * 110, z = 161 + dr() * 72, d = W.dist(x, z); if (d < 0.25 || d > 0.9) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + dr() * h * 0.8, c = 4 + (dr() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + dr() * 0.05; fl.push(new THREE.Matrix4().compose(V.set(x + (dr() - 0.5) * 0.5, y0 + (dr() - 0.5) * 0.4, z + (dr() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
+        { const im = new THREE.InstancedMesh(W.fungi.geometry, W.fungi.material, fl.length); fl.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); }
+        buildDeep(W, dr); W.deepReady = true; if (W.onDeep) W.onDeep(); }
+    } while (all && !W.deepReady); };
 
   W.update = (dt, time, camPos) => {
     for (const f of W.anim) f(dt, time);
@@ -306,6 +333,25 @@ export function addNote(W, id, note, x, z, opt = {}) {
   return W.addInter({ id, kind: 'note', note, pos: new THREE.Vector3(x, y + 0.1, z), obj: o });
 }
 
+// atrezo de las Profundidades (se llama cuando la zona ya está cargada): restos de una expedición vieja, un segundo nido y cosas que coger
+function buildDeep(W, R) {
+  const { N, scene } = W, free = (n, a0, r0 = 1.5) => { for (let r = r0; r < 9; r += 0.6) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.blocked(x, z, 0.45) && W.dist(x, z) > 1.3) return [x, z]; } return [n.x, n.z]; };
+  const pick = (id, item, n, node, a0, r0) => { const [x, z] = free(node, a0, r0); return addPickup(W, id, item, n, x, z); };
+  W.zone('z_deep', N.S1.x, N.S1.z, 3.5); W.zone('z_deep2', N.S4.x, N.S4.z, 8); W.zone('z_deep3', N.S6.x, N.S6.z, 6);
+  // S2: campamento de la expedición del 87
+  { const [x, z] = free(N.S2, 0.4, 2.5); oldTent(W, x, z, R() * 6, 0x5a4a34); const [cx, cz] = free(N.S2, 2.2, 2); corpse(W, cx, cz, R() * 6); pick('p_s2_pilas', 'pilas', 2, N.S2, 3.3); pick('p_s2_cuerda', 'cuerda', 2, N.S2, 4.4); pick('p_s2_botiquin', 'botiquin', 1, N.S2, 5.3, 3); pick('p_s2_beng', 'bengala', 2, N.S2, 1.2, 4); }
+  // S3: sala lateral con estacas y latas
+  { pick('p_s3_estaca', 'estaca', 3, N.S3, 0.5); pick('p_s3_latas', 'latas', 2, N.S3, 2.6); pick('p_s3_tela', 'tela', 2, N.S3, 4.2); const [cx, cz] = free(N.S3, 5.2, 2.5); corpse(W, cx, cz, R() * 6, 0); }
+  // S4: la gran sima, con colgados
+  if (A.muertos && A.muertos.colg_verde) { let n = 0; for (let i = 0; i < 80 && n < 4; i++) { const a = R() * 6.28, r = 2 + R() * 9, x = N.S4.x + Math.cos(a) * r, z = N.S4.z + Math.sin(a) * r, cy = W.ceilY(x, z), h = cy - W.floorY(x, z); if (W.dist(x, z) < 2.2 || h < 3.3 || h > 13 || W.blocked(x, z, 0.6)) continue;
+      const g = hangedHiker(R, Math.max(0.35, h - 1.9 - (1.15 + R() * 0.3))); g.position.set(x, cy + 0.1, z); g.rotation.y = R() * 6.28; scene.add(g); W.addCol(x - 0.2, z - 0.2, x + 0.2, z + 0.2); const u = g.userData; W.anim.push((dt, t) => { u.swing.rotation.x = 0.035 * Math.sin((t || 0) * 0.9 + u.ph); u.swing.rotation.z = 0.025 * Math.sin((t || 0) * 0.63 + u.ph * 2); }); n++; } }
+  pick('p_s4_dinamita', 'dinamita', 1, N.S4, 1.0, 5); pick('p_s4_venda', 'venda', 2, N.S4, 3.6, 6); pick('p_s4_powerbank', 'powerbank', 1, N.S4, 5.0, 4);
+  // S5 y S6: segundo nido, con huesos y lo que llevaban los que acabaron aquí
+  { const f = N.S6; for (let i = 0; i < 12; i++) { const a = R() * 6.28, d = R() * 6, x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d; if (W.dist(x, z) > 1) { bonePile(W, x, z, 6 + (R() * 7 | 0), 0.9); if (R() < 0.6) { const s = skull(); s.position.set(x + R() - 0.5, W.floorY(x, z) + 0.09, z + R() - 0.5); s.rotation.set(R() - 0.5, R() * 6, R() - 0.5); scene.add(s); } } }
+    const [cx, cz] = free(f, 1.5, 2); corpse(W, cx, cz, R() * 6, 0xa02020); pick('p_s6_cartuchos', 'cartuchos', 4, f, 2.8); pick('p_s6_balas', 'balas', 4, f, 4.1); pick('p_s6_botiquin', 'botiquin', 1, f, 5.4); pick('p_s6_pilas', 'pilas', 2, f, 0.3, 3); pick('p_s5_spray', 'spray', 2, N.S5, 1); }
+  // S7: lo más hondo
+  { pick('p_s7_dinamita', 'dinamita', 1, N.S7, 0.8); pick('p_s7_beng', 'bengala', 3, N.S7, 2.9); pick('p_s7_cuerda', 'cuerda', 1, N.S7, 4.6); const [cx, cz] = free(N.S7, 5.6, 2.5); corpse(W, cx, cz, R() * 6); }
+}
 function buildDecor(W) {
   const { N, scene } = W, R = W.rng;
   // --- A: sala de la caída
