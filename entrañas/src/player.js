@@ -16,7 +16,7 @@ export function makePlayer(G) {
   const cam = G.camera, W = G.world, A = G.audio;
   const P = {
     pos: new THREE.Vector3(W.N.A.x + 3, 0, W.N.A.z + 0.5), yaw: -Math.PI / 2, pitch: 0, eyeCur: 1.65, crouch: false, health: 100, stamina: 1, flashOn: false, batt: 100, lighterOn: false, nv: false, phone: 65,
-    weapon: null, headTop: 0, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
+    weapon: null, headTop: 0, glitchIn: 35, glitch: 0, glitchOff: 0, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
   };
   P.pos.y = W.floorY(P.pos.x, P.pos.z);
   // --- luces
@@ -38,7 +38,7 @@ export function makePlayer(G) {
   const hold = (H, o, p, r) => { o.position.set(p[0], p[1], p[2]); if (r) o.rotation.set(r[0], r[1], r[2]); H.grip.add(o); o.visible = false; o.traverse(m => { m.castShadow = false; m.frustumCulled = false; }); return o; };
   held.flash = hold(HL, fpsMesh('linterna'), [-0.032, 0.063, -0.032]);   // el foco sale por el lado del pulgar
   held.lighter = prep(spawn('vintage_lighter'), 0.085); held.lighter.position.set(-0.2, -0.17, -0.38);
-  const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(4, 1.8, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flame.scale.set(0.035, 0.07, 1); flame.position.set(0, 0.07, 0); held.lighter.add(flame);
+  const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(4, 1.8, 0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flame.scale.set(0.022, 0.045, 1); flame.position.set(0.012, 0.052, 0); held.lighter.add(flame);
   held.hacha = hold(HR, fpsMesh('hacha'), [-0.132, 0.114, -0.03]); held.hacha.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)));
   { const m = spawn('service_pistol'), out = []; m.traverse(o => { if (o.isMesh && !/(pistol|slide|hammer|trigger)_a$/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent()); held.pistola = prep(m, 0.2); }   // el modelo trae dos pistolas y cargadores sueltos: solo una held.pistola.position.set(0.2, -0.17, -0.42);
   held.spray = prep(itemVisual('spray'), 0.2); held.spray.position.set(0.22, -0.2, -0.4);
@@ -46,7 +46,7 @@ export function makePlayer(G) {
   held.escopeta = itemVisual('escopeta'); held.escopeta.traverse(m => { m.castShadow = false; m.frustumCulled = false; }); held.escopeta.visible = false;
   for (const k of ['lighter', 'pistola', 'spray', 'piedra', 'escopeta']) glowOn(held[k]);
   { const up = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1)));   // lo de arriba del objeto hacia el pulgar, su frente hacia los nudillos
-    hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.copy(up); hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.escopeta, [-0.02, 0.1, -0.03]).quaternion.set(0.3668, -0.6799, 0.287, 0.5665); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
+    hold(HL, held.lighter, [-0.02, 0.075, -0.03]).quaternion.set(-0.5143, 0.6551, -0.2932, -0.4694); held.lighter.scale.x = -1;   /* la mano izquierda es un espejo: se voltea el mechero para que quede derecho, con la mecha hacia arriba */ hold(HR, held.pistola, [-0.022, 0.135, -0.03]).quaternion.copy(up); hold(HR, held.spray, [-0.012, 0.07, -0.038]).quaternion.copy(up); hold(HR, held.escopeta, [-0.02, 0.1, -0.03]).quaternion.set(0.3668, -0.6799, 0.287, 0.5665); hold(HR, held.piedra, [0.0, 0.085, -0.05]); }
   // bengala: modelo del usuario, con la punta (su -z) saliendo por el lado del pulgar
   { const b = new THREE.Group(), fm = flareMesh(false); fm.position.z = -0.03; b.add(fm); held.bengala = hold(HR, glowOn(b), [-0.03, 0.062, -0.026]); held.bengala.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))); }
   // bengalas encendidas: tres luces fijas en la escena (apagadas) para no recompilar materiales al lanzar una
@@ -134,7 +134,10 @@ export function makePlayer(G) {
     // batería y luces
     if (P.flashOn) { P.batt -= G.test ? 0 : dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
     if (P.nv) { P.phone -= G.test ? 0 : dt * 100 / 170; if (P.phone <= 0) { P.phone = 0; P.nv = false; G.toast('El móvil se ha quedado sin batería'); } }
-    const flick = P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1;
+    // la linterna falla de vez en cuando: parpadea un momento y a veces se queda a oscuras un segundo (más a menudo si te están cazando)
+    if (P.flashOn) { P.glitchIn -= dt * (G.audio.tension >= 1 ? 2.2 : 1); if (P.glitchIn <= 0) { P.glitchIn = 22 + Math.random() * 45; P.glitch = 0.5 + Math.random() * 1.3; P.glitchOff = Math.random() < 0.35 ? 0.5 + Math.random() * 0.7 : 0; A.play('flick', { vol: 0.5 }); } }
+    let gl = 1; if (P.glitch > 0) { P.glitch -= dt; gl = P.glitch < P.glitchOff ? 0.02 : (Math.sin(time * 53) * Math.sin(time * 17.7) > -0.1 ? 1 : 0.08); if (P.glitch <= 0 && P.glitchOff) A.play('flick', { vol: 0.4 }); }
+    const flick = gl * (P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1);
     { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
     spot.intensity = P.flashOn && !G.selfie ? 50 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.022;
     if (G.selfie) { pt.color.setHex(0xffffff); pt.intensity = G.selfieNV ? 1.5 : 0; pt.distance = 13; }

@@ -117,6 +117,10 @@ export function makeEnemies(G) {
       for (const t of G.traps) { if (t.cool > 0 || t.dead || !t.hit(e.pos)) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
       C.tick(dt, time);
     }
+    // no se atraviesan entre ellos: los que están en pie y demasiado juntos se apartan (solo hacia suelo libre)
+    { const L = E.list.filter(e => !['dead', 'hidden', 'drop', 'sleep'].includes(e.state)), MIN = 1.0;
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz); if (d >= MIN) continue; if (d < 0.01) { const an = (i * 2.4 + j) % 6.28; dx = Math.cos(an); dz = Math.sin(an); d = 1; }
+        const k = Math.min(MIN - d, dt * 2.5) / 2 / d; for (const [e, s] of [[a, -1], [b, 1]]) { const nx = e.pos.x + dx * k * s, nz = e.pos.z + dz * k * s; if (W.navOk(nx, nz)) { e.pos.x = nx; e.pos.z = nz; } } } }
     if (gone) for (const e of gone) { G.scene.remove(e.C.g); E.list.splice(E.list.indexOf(e), 1); }
     G.traps = G.traps.filter(t => { t.cool = Math.max(0, (t.cool || 0) - dt); if (t.dead) { t.off(); if (G.carry && G.carry.t === t) G.carry = null; } return !t.dead; });
     E.nearest = nearest; E.hunting = hunting;
