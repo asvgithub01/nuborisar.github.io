@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 // Audio 100% procedural (WebAudio) + voz por síntesis del navegador
 export class AudioSys {
-  constructor() { this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; }
+  constructor() { this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
   init() {
     if (this.ctx) { this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -93,8 +93,26 @@ export class AudioSys {
     const bird = () => { if (!alive) return; const t = this.ctx.currentTime, o = this.out({ x: (Math.random() - 0.5) * 30, y: 6, z: (Math.random() - 0.5) * 30 }, 0.12, 0.3); const f = 2200 + Math.random() * 1800; for (let i = 0; i < 3 + (Math.random() * 3 | 0); i++) this.osc(o, t + i * 0.13, 0.09, { f, f2: f * (0.8 + Math.random() * 0.5), vol: 0.5 }); setTimeout(bird, 1500 + Math.random() * 4000); };
     bird(); return () => { alive = false; stop(); };
   }
+  // música de tensión: un bajo que late, un zumbido grave y cuerdas disonantes que suben con el peligro (tension: 0 nada, 0.5 te buscan, 1 te cazan)
+  music(dt) {
+    const C = this.ctx; this.tk += (this.tension - this.tk) * Math.min(1, dt * (this.tension > this.tk ? 1.6 : 0.35)); const k = this.tk;
+    if (!this.mus) { if (k < 0.02) return; const g = C.createGain(); g.gain.value = 0; g.connect(this.master); const wet = C.createGain(); wet.gain.value = 0.5; g.connect(wet); wet.connect(this.rev);
+      const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.connect(g); const nodes = [];
+      for (const [f, v] of [[55, 0.2], [58.3, 0.16], [110.6, 0.06]]) { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const og = C.createGain(); og.gain.value = v; o.connect(og); og.connect(lp); o.start(); nodes.push(o); }
+      const hi = C.createGain(); hi.gain.value = 0; const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.8; bp.connect(hi); hi.connect(g);
+      const trem = C.createOscillator(); trem.frequency.value = 7.5; const tg = C.createGain(); tg.gain.value = 0.35; const tv = C.createGain(); tv.gain.value = 0.6; trem.connect(tg); tg.connect(tv.gain); tv.connect(bp); trem.start(); nodes.push(trem);
+      for (const [f, v] of [[622, 0.05], [659, 0.05], [932, 0.035], [988, 0.035], [1397, 0.02]]) { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const og = C.createGain(); og.gain.value = v; o.connect(og); og.connect(tv); o.start(); nodes.push(o); const l = C.createOscillator(); l.frequency.value = 0.11 + Math.random() * 0.2; const lg = C.createGain(); lg.gain.value = f * 0.012; l.connect(lg); lg.connect(o.frequency); l.start(); nodes.push(l); }
+      this.mus = { g, hi, nodes }; }
+    const m = this.mus, t = C.currentTime; m.g.gain.setTargetAtTime(Math.min(1, k * 1.4) * 0.55, t, 0.3); m.hi.gain.setTargetAtTime(Math.max(0, k - 0.35) * 1.1, t, 0.4);
+    if (k < 0.01 && this.tension === 0) { const nodes = m.nodes; this.mus = null; m.g.gain.setTargetAtTime(0, t, 0.2); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch (e) { } }), 1500); return; }
+    // percusión: bombo grave a 124 pulsos (a 96 si solo te buscan), con golpe seco a contratiempo cuando te cazan
+    this.beatT -= dt; if (this.beatT <= 0 && k > 0.15) { const bpm = k > 0.7 ? 124 : 96; this.beatT += 60 / bpm / 2; if (this.beatT < 0) this.beatT = 0; const b = this.beat++ % 8, o = this.out(null, 1, 0.25), tt = t + 0.02;
+      if (b % 2 === 0) { this.osc(o, tt, 0.22, { f: b === 0 ? 62 : 54, f2: 30, vol: (b === 0 ? 0.95 : 0.6) * k, a: 0.002 }); this.nz(o, tt, 0.04, { type: 'lowpass', f: 300, vol: 0.4 * k, a: 0.001 }); }
+      else if (k > 0.7 && (b === 3 || b === 7)) { this.nz(o, tt, 0.07, { type: 'bandpass', f: 1900, q: 1.2, vol: 0.28 * k, a: 0.001 }); this.osc(o, tt, 0.05, { f: 210, f2: 120, vol: 0.2 * k, a: 0.001 }); }
+      else if (k > 0.7) this.nz(o, tt, 0.025, { type: 'highpass', f: 6000, vol: 0.1 * k, a: 0.001 }); }
+  }
   update(dt, inCave, playerPos) {
-    if (!this.ready) return;
+    if (!this.ready) return; this.music(dt);
     if (this.hbRate > 0) { this.hbT -= dt; if (this.hbT <= 0) { this.hbT = 60 / this.hbRate; this.play('heart', { vol: Math.min(1, 0.25 + this.hbRate / 200) }); } }
     if (inCave) {
       this.dripT -= dt; if (this.dripT <= 0) { this.dripT = 0.6 + Math.random() * 4; const a = Math.random() * 6.28, r = 4 + Math.random() * 14; this.play('drip', { pos: { x: playerPos.x + Math.cos(a) * r, y: playerPos.y, z: playerPos.z + Math.sin(a) * r }, vol: 0.5 }); }
@@ -170,6 +188,9 @@ const SFX = {
   // te muerden: impacto en el cuerpo y un quejido ahogado
   hurt(A, o, t, p, R) { A.osc(o, t, 0.16, { f: 95, f2: 40, vol: 1.1, a: 0.001 }); A.nz(o, t, 0.1, { type: 'lowpass', f: 1100, vol: 0.8, a: 0.001 }); A.nz(o, t + 0.02, 0.18, { f: 1400, f2: 500, q: 1, vol: 0.3, a: 0.01 });
     A.voice(o, t + 0.05, 0.34 + R() * 0.1, { f: [[0, 185], [0.2, 215], [1, 128]], F: [[[[0, 720], [1, 560]], 6, 1], [[[0, 1240], [1, 1050]], 8, 0.6], [[[0, 2600], [1, 2450]], 8, 0.25]], rough: 0, depth: 0, vol: 0.55, breath: 0.5, a: 0.02, r: 0.2, jit: 0.04, sub: 0, drive: 2 }); },
+  shotgun(A, o, t) { A.nz(o, t, 0.7, { type: 'lowpass', f: 6000, f2: 180, vol: 2.8, a: 0.001 }); A.osc(o, t, 0.4, { f: 110, f2: 26, vol: 2.2, a: 0.001 }); A.nz(o, t + 0.02, 0.12, { type: 'bandpass', f: 2400, q: 0.8, vol: 1.2, a: 0.001 }); A.nz(o, t + 0.12, 2.2, { type: 'lowpass', f: 700, f2: 90, vol: 0.7, a: 0.05 }); },
+  pump(A, o, t) { A.nz(o, t, 0.05, { type: 'bandpass', f: 1500, q: 3, vol: 0.7, a: 0.001 }); A.osc(o, t, 0.04, { type: 'square', f: 240, vol: 0.12 }); A.nz(o, t + 0.16, 0.06, { type: 'bandpass', f: 1100, q: 3, vol: 0.8, a: 0.001 }); A.osc(o, t + 0.16, 0.05, { type: 'square', f: 180, vol: 0.14 }); },
+  gore(A, o, t, p, R) { A.nz(o, t, 0.16, { type: 'lowpass', f: 900, f2: 250, vol: 1.3, a: 0.002 }); A.nz(o, t + 0.03, 0.22, { type: 'bandpass', f: 1700 + R() * 500, f2: 500, q: 1.5, vol: 0.55, a: 0.01 }); A.osc(o, t, 0.12, { f: 95, f2: 38, vol: 1.1, a: 0.001 }); for (let i = 0; i < 4; i++) A.nz(o, t + 0.12 + R() * 0.35, 0.03, { type: 'bandpass', f: 2200 + R() * 1500, q: 4, vol: 0.2 }); },
   gun(A, o, t) { A.nz(o, t, 0.5, { type: 'lowpass', f: 8000, f2: 300, vol: 2.2, a: 0.001 }); A.osc(o, t, 0.3, { f: 160, f2: 35, vol: 1.6, a: 0.001 }); A.nz(o, t + 0.1, 1.6, { type: 'lowpass', f: 900, f2: 120, vol: 0.5, a: 0.05 }); },
   dry(A, o, t) { A.osc(o, t, 0.03, { type: 'square', f: 900, vol: 0.2 }); },
   spray(A, o, t) { A.nz(o, t, 1.1, { type: 'highpass', f: 4500, vol: 0.5, a: 0.03 }); },

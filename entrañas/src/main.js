@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { loadAll, glowTex } from './assets.js';
 import { makePost } from './post.js';
 import { AudioSys } from './audio.js';
-import { buildWorld } from './world.js';
+import { buildWorld, addPickup } from './world.js';
 import { makePlayer } from './player.js';
 import { makeEnemies } from './enemies.js';
+import { makeGore } from './gore.js';
 import { makeInventory, ITEMS } from './items.js';
 import { setupCutscenes } from './cutscenes.js';
 import { getNote, VARIANTS, photoCanvas } from './story.js';
@@ -27,9 +28,14 @@ G.toast = (t) => { const d = document.createElement('div'); d.textContent = t; $
 G.setObjective = (t) => { if (G.objective === t) return; G.objective = t; $('obj').innerHTML = `<small>OBJETIVO</small>${t}`; $('obj').style.opacity = 1; };
 G.lock = () => { if (!G.touch && G.state === 'play' && !G.inv.isOpen) $('c').requestPointerLock?.()?.catch?.(() => { }); };
 G.flash = () => { G.player.pt.intensity = 30; };
+// explosión de dinamita: mata lo que haya a 6 m, te hiere si estás cerca y lo oye toda la cueva
+const boomL = new THREE.PointLight(0xffb060, 0, 45, 1.3); boomL.position.set(0, -60, 0); scene.add(boomL); let boomT = 0;
+G.explode = (pos) => { const P = G.player, A = G.audio; A.play('crack', { pos }); A.play('shotgun', { pos, vol: 1.6 }); A.play('rumble'); boomL.position.set(pos.x, pos.y + 0.9, pos.z); boomT = 0.6;
+  for (const e of [...G.enemies.list]) if (Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 6) G.enemies.damage(e, 500, { shot: true, push: 2 });
+  const dp = Math.hypot(P.pos.x - pos.x, P.pos.z - pos.z); if (dp < 6) P.hurt(85 * (1 - dp / 6)); P.shake = Math.max(P.shake, clamp(1.4 - dp / 14, 0, 1)); G.noise(pos, 140, true); };
 let heardT = 0; G.onHeard = () => { heardT = 2.2; };
 G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
-G.noise = (pos, r, byPlayer) => { if (byPlayer) G.player.noise = Math.max(G.player.noise, r); if (G.state === 'play') G.enemies.hear(pos, r, byPlayer); };
+G.noise = (pos, r, byPlayer) => { if (byPlayer) G.player.noise = Math.max(G.player.noise, r); if (G.state === 'play') { G.enemies.hear(pos, r, byPlayer); if (byPlayer && r >= 20 && (G.flags.vlog_camp || G.test) && !G.selfie) G.enemies.summon(pos, r); } };
 
 // ---------- notas ----------
 let reading = null;
@@ -104,6 +110,7 @@ function onZone(id) {
 const R = (...names) => names.map(n => G.world.N[n]);
 function spawnFirst() { if (G.flags.first) return; G.flags.first = true; G.enemies.spawn('e1', G.world.N.G.x, G.world.N.G.z, { mode: 'circle', r: 3.4 }); }
 function spawnAll() {
+  G.gore.clear(); G.flags.gore = G.flags.gore || 0; G.player.bloody();
   const E = G.enemies, N = G.world.N, H = G.world.HOUSE;
   E.spawn('e2', N.E.x + 3, N.E.z - 4, { mode: 'still' });
   E.spawn('e3', N.F.x - 5, N.F.z - 5.5, { sleep: true, rot: 0.8 }); E.spawn('e4', N.F.x - 7.3, N.F.z + 1, { sleep: true, rot: 1.6 }); E.spawn('e5', N.F.x - 2, N.F.z + 7.3, { sleep: true, rot: 3 }); E.spawn('e5b', N.F2.x + 2.6, N.F2.z - 2.4, { sleep: true, rot: -2 });
@@ -157,6 +164,8 @@ function newGame(load, test) {
   $('menu').classList.add('hide'); G.audio.init();
   G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1, bengala: 2 };
   spawnAll();
+  // modo sigilo: sin hacha, revólver ni escopeta por el mapa; a cambio empiezas con material para una trampa
+  if (!load && !ARMS()) { G.flags.noArms = true; for (const it of G.world.inter) if (it.kind === 'pickup' && ['hacha', 'pistola', 'balas', 'escopeta', 'cartuchos'].includes(it.item)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } Object.assign(G.inv.items, { cuerda: 1, estaca: 2 }); }
   if (load) { applySave(load); G.post.u.uFade.value = 1; G.startPlay(false); }
   else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
 }
@@ -164,7 +173,7 @@ function newGame(load, test) {
 // ---------- modo prueba: todo el equipo, inmortal, sin gastar pilas y con atajos a cada zona (no guarda partida)
 function testGame() {
   $('menu').classList.add('hide'); G.audio.init(); const N = G.world.N;
-  G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'movil', 'hacha', 'pistola', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
+  G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'movil', 'hacha', 'pistola', 'escopeta', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
   spawnAll(); spawnFirst(); G.variant = VARIANTS[0]; G.flags.knowShelf = true;
   const go = (n) => { let x = n.x, z = n.z; for (let r = 0; r < 12 && G.world.blocked(x, z, 0.5); r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const qx = n.x + Math.cos(a) * r, qz = n.z + Math.sin(a) * r; if (!G.world.blocked(qx, qz, 0.5)) { x = qx; z = qz; break; } } G.tp(x, z); pause(false); };
   const bar = $('tpbar'); bar.classList.remove('hide'); bar.innerHTML = '<div style="letter-spacing:.3em;font-size:11px;opacity:.6;margin-bottom:6px">MODO PRUEBA · IR A</div>';
@@ -189,7 +198,7 @@ addEventListener('keydown', (e) => {
     case 'KeyC': case 'ControlLeft': P.crouch = !P.crouch; break;
     case 'KeyQ': if (P.phone > 0) { P.nv = !P.nv; G.audio.play('beep'); } else G.toast('El móvil no tiene batería'); break;
     case 'KeyV': if (G.player.phone <= 3) G.toast('El móvil no tiene batería'); else if (G.enemies.hunting) G.toast('Ahora no. Te están cazando.'); else if (G.vlogQ.length) G.vlogQ[0].t = 0; else G.vlog('free'); break;
-    case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break; case 'Digit5': if (G.inv.has('bengala')) P.equip('bengala'); break;
+    case 'Digit1': if (G.inv.has('hacha')) P.equip('hacha'); break; case 'Digit2': if (G.inv.has('pistola')) P.equip('pistola'); break; case 'Digit3': if (G.inv.has('spray')) P.equip('spray'); break; case 'Digit4': if (G.inv.has('piedra')) P.equip('piedra'); break; case 'Digit5': if (G.inv.has('bengala')) P.equip('bengala'); break; case 'Digit6': if (G.inv.has('escopeta')) P.equip('escopeta'); break;
     case 'Escape': pause(true); break;
   }
 });
@@ -202,6 +211,8 @@ document.addEventListener('pointerlockchange', () => { if (document.pointerLockE
 function pause(on) { if (on && G.state === 'play') { G.state = 'pause'; $('pause').classList.remove('hide'); document.exitPointerLock?.(); } else if (!on && G.state === 'pause') { $('pause').classList.add('hide'); G.state = 'play'; G.lock(); } }
 $('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => location.reload();
 $('breload').onclick = () => { sessionStorage.setItem('edlt_autoload', '1'); location.reload(); };
+const ARMS = () => localStorage.getItem('edlt_arms') !== '0', armsTxt = () => { $('barms').textContent = ARMS() ? 'MODO: CON ARMAS' : 'MODO: SIGILO (SIN ARMAS)'; }; armsTxt();
+$('barms').onclick = () => { localStorage.setItem('edlt_arms', ARMS() ? '0' : '1'); armsTxt(); };
 $('bvoice').onclick = () => { G.audio.voiceOn = !G.audio.voiceOn; $('bvoice').textContent = 'VOZ: ' + (G.audio.voiceOn ? 'ACTIVADA' : 'DESACTIVADA'); };
 
 // ---------- bucle ----------
@@ -215,20 +226,21 @@ function tick(dt) {
     G.time += dt; const P = G.player, W = G.world, A = G.audio, t = G.time;
     for (const u of [...G.updaters]) u(dt, t);
     P.update(dt, inp, t); inp.mx = inp.my = 0;
-    if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); }
+    if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); G.gore.update(dt); boomT = Math.max(0, boomT - dt); boomL.intensity = 1400 * boomT * boomT; }
     if (G.state === 'play') {
       for (const z of W.zones) if (!z.done && Math.hypot(P.pos.x - z.x, P.pos.z - z.z) < z.r) { z.done = true; G.flags['zone_' + z.id] = true; onZone(z.id); }
-      for (const d of G.decoys) { d.t -= dt; if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play('alarm', { pos: d.pos }); G.noise(d.pos, 28, false); } if (d.ring <= 0) scene.remove(d.obj); } } G.decoys = G.decoys.filter(d => d.ring > 0);
+      for (const d of G.decoys) { d.t -= dt; if (d.boom) { d.tick -= dt; if (d.tick <= 0) { d.tick = 0.45; A.play('spray', { pos: d.pos, vol: 0.5, p: 1.8 }); } if (d.t <= 0) { d.ring = 0; scene.remove(d.obj); G.explode(d.pos); } continue; } if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play(d.snd || 'alarm', { pos: d.pos }); G.noise(d.pos, d.r || 28, false); } if (d.ring <= 0) { scene.remove(d.obj); if (d.back) addPickup(W, 'dyn' + (G.dynN = (G.dynN || 0) + 1), d.back, 1, d.pos.x, d.pos.z); } } } G.decoys = G.decoys.filter(d => d.ring > 0);
       if (W.tv.on) { W.tv.nt = (W.tv.nt || 0) - dt; if (W.tv.nt <= 0) { W.tv.nt = 1.1; G.noise(W.tv.pos, 16, false); } W.tv.screen.material.color.setRGB(1.2 + Math.random(), 1.4 + Math.random(), 1.8 + Math.random()); }
       const tg = P.target; $('prompt').innerHTML = tg ? `<b>E</b>${label(tg)}` : '';
       $('noise').firstChild.style.width = clamp(P.noise / 18 * 100, 0, 100) + '%'; $('hp').firstChild.style.width = P.health + '%'; $('st').firstChild.style.width = P.stamina * 100 + '%';
-      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
+      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'escopeta' ? ' · ' + G.inv.count('cartuchos') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
       heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;
       G.post.u.uNV.value = P.nv ? 1 : 0;
       vlogTick(dt);
     }
     const near = G.enemies.nearest ?? 99, fear = clamp(1 - near / 14, 0, 1); G.post.u.uFear.value += (fear - G.post.u.uFear.value) * Math.min(1, dt * 2); G.post.u.uDamage.value = Math.max(P.dmgFx, P.health < 35 ? 0.35 + 0.15 * Math.sin(t * 4) : 0);
     A.hbRate = G.state === 'play' ? (near < 14 || G.enemies.hunting ? 60 + fear * 80 + (G.enemies.hunting ? 25 : 0) : P.health < 35 ? 70 : 0) : 0;
+    A.tension = G.state === 'play' && P.alive && !G.selfie ? (G.enemies.hunting ? 1 : G.enemies.alarm > 0 ? 0.55 : 0) : 0;
     A.listener(camera); A.update(dt, G.post.rp.scene === scene && G.state !== 'ending', P.pos);
     if (dust) { dust.material.opacity = P.flashOn && !P.nv && !G.selfie ? 0.28 : 0.0; dust.rotation.z = t * 0.03; }
   } else inp.mx = inp.my = 0;
@@ -238,7 +250,7 @@ const DBG = new URLSearchParams(location.search).get('dbg'); if (DBG) { G.noAuto
 // ---------- carga ----------
 (async () => {
   await loadAll(renderer, (p) => $('loadbar').style.width = (p * 100) + '%');
-  G.world = buildWorld(scene); G.player = makePlayer(G); G.enemies = makeEnemies(G); G.inv = makeInventory(G); setupCutscenes(G);
+  G.world = buildWorld(scene); G.player = makePlayer(G); G.enemies = makeEnemies(G); G.gore = makeGore(G); G.inv = makeInventory(G); setupCutscenes(G);
   { const n = 260, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const z = -1.8 - Math.random() * 7, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * -z * 0.42; pos[i * 3] = Math.cos(a) * r + 0.1; pos[i * 3 + 1] = Math.sin(a) * r - 0.1; pos[i * 3 + 2] = z; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); dust = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: 0xcfc8b8, size: 0.02, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; camera.add(dust); }
   renderer.compile(scene, camera);
   $('load').classList.add('hide'); let sv = null; try { sv = JSON.parse(localStorage.getItem('edlt_save')); } catch (e) { }

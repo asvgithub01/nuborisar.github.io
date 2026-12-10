@@ -122,6 +122,14 @@ export function buildDani(buf, tex) {
     td.copy(dir).multiplyScalar(d).addScaledVector(tc, -A.a).normalize().applyQuaternion(qb.copy(qa).invert()); qb.setFromUnitVectors(A.f0, td);   // codo -> muñeca
     A.up.quaternion.slerpQuaternions(ID, qa, A.w); A.fo.quaternion.slerpQuaternions(ID, qb, A.w); };
   let ph = 0, lastX = null, lastZ = 0, spd = 0; const qc = new THREE.Quaternion(), LEG = {}; for (const L of ['R', 'L']) { const H = V(J['upLeg' + L]), K = V(J['leg' + L]), F = V(J['foot' + L]); LEG[L] = { F, off: H.clone().sub(V(J.hips)), a: H.distanceTo(K), b: K.distanceTo(F), u0: K.clone().sub(H).normalize(), l0: F.clone().sub(K).normalize() }; }
+  // sangre encima según lo que lleva pasado (k de 0 a 1): manchas pintadas en la textura sobre la cara, el pecho y los brazos
+  let goreK = -1, goreTex = null;
+  av.setGore = (k) => { k = Math.round(Math.min(1, Math.max(0, k)) * 10) / 10; if (k === goreK) return; goreK = k; if (!k) { material.map = tex.d; return; }
+    const im = tex.d.image, c2 = document.createElement('canvas'); c2.width = im.width; c2.height = im.height; const c = c2.getContext('2d'); c.drawImage(im, 0, 0); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const pick = []; for (let i = 0; i < pos.length / 3; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], f = (x - J.chest[0]) * BF[0] + (z - J.chest[2]) * BF[2]; if ((y > 1.6 && y < 1.83 && z > 0.02 && warm(i)) || (y > 1.05 && y < 1.5 && f > 0.03)) pick.push(i); }
+    const n = Math.round(5 + k * 30), W2 = im.width; for (let j = 0; j < n && pick.length; j++) { const i = pick[(R() * pick.length) | 0], u = uv[i * 2] * W2, v = (tex.d.flipY ? 1 - uv[i * 2 + 1] : uv[i * 2 + 1]) * im.height, r = W2 * (0.004 + R() * 0.012 * (0.5 + k));
+      c.fillStyle = 'rgba(' + (70 + R() * 40 | 0) + ',2,2,' + (0.55 + R() * 0.4) + ')'; for (let q = 0; q < 5; q++) { c.beginPath(); c.arc(u + (R() - 0.5) * r * 1.6, v + (R() - 0.5) * r * 1.6, r * (0.35 + R() * 0.65), 0, 6.28); c.fill(); } c.fillRect(u - r * 0.15, v, r * 0.3, r * (1 + R() * 3)); }
+    if (goreTex) goreTex.dispose(); goreTex = new THREE.CanvasTexture(c2); goreTex.colorSpace = tex.d.colorSpace; goreTex.flipY = tex.d.flipY; goreTex.wrapS = tex.d.wrapS; goreTex.wrapT = tex.d.wrapT; goreTex.anisotropy = tex.d.anisotropy; material.map = goreTex; };
   av.tick = (dt, time) => {
     // andar: cada pie se apoya en un punto del suelo y el cuerpo avanza sobre él (dos huesos hacia el tobillo), al ritmo de la velocidad real
     { const wk = av.walk, gx = g.position.x, gz = g.position.z; let v = 0; if (lastX !== null && dt > 1e-4) v = Math.hypot(gx - lastX, gz - lastZ) / dt; lastX = gx; lastZ = gz; spd += ((v > 0.15 ? Math.min(v, 4) : 1.15 * wk) / SCALE - spd) * Math.min(1, dt * 6);

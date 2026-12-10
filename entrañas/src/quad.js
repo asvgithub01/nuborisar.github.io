@@ -54,14 +54,14 @@ export function makeCreature() {
   C.play = (clip, f0, f1, rate = 1) => { C.one = { clip, f0, len: f1 - f0, t: 0, rate, fw: 0 }; };
   C.tick = (dt, time) => {
     const gx = g.position.x, gz = g.position.z; if (lastX !== null && dt > 1e-4) { const sp = Math.min(9, Math.hypot(gx - lastX, gz - lastZ) / dt); C.speed += (sp - C.speed) * Math.min(1, dt * 8); } lastX = gx; lastZ = gz; if (C.fixSpeed !== undefined) C.speed = C.fixSpeed;
-    C.sq += (C.squat - C.sq) * Math.min(1, dt * 3.5); C.dd += (C.die - C.dd) * Math.min(1, dt * 4.5);
+    C.sq += (C.squat - C.sq) * Math.min(1, dt * 3.5); C.dd += (C.die - C.dd) * Math.min(1, dt * 3.2);
     const sq = C.sq, dd = C.dd, rise = clamp(C.lunge * 1.2 + C.reach, 0, 1), ut = C.die ? 0 : Math.max(C.up, rise) * (1 - sq);
     C.u += clamp(ut - C.u, -dt * (C.die ? 5 : 1.7), dt * (rise > 0 ? 4 : 1.05)); const U = C.u; C.root = 0;
     {
       // andar (acecho) y correr (galope) según la velocidad; parado se queda a medio paso respirando
       const wg = sm((C.speed - 1.9) / 1.6); C.pw += dt * 30 * C.speed / 0.8; C.pg += dt * 30 * Math.max(0.7, C.speed / 4.6);
       samp('acecho', C.pw, true, P0); if (wg > 0) { samp('galope', C.pg, true, P1); blend(P0, P1, wg); }
-      const low = Math.max(sq, dd); if (low < 1) { samp('agachado', 0, false, P1); blend(P0, P1, clamp((C.hunch - 0.5) * 0.9, 0, 0.7) * (1 - low)); } if (low > 0) { samp('dormido', 0, false, P1); blend(P0, P1, low); }
+      const low = Math.max(sq, dd); if (low < 1) { samp('agachado', 0, false, P1); blend(P0, P1, clamp((C.hunch - 0.5) * 0.9, 0, 0.7) * (1 - low)); } if (sq > 0) { samp('dormido', 0, false, P1); blend(P0, P1, sq * (1 - dd)); }
       const o = C.one; if (o) { o.t += dt * 30 * o.rate; const fw = samp(o.clip, o.f0 + o.t, false, P1); C.root = fw - o.fw; o.fw = fw; blend(P0, P1, clamp(Math.min(o.t / 4, (o.len - o.t) / 6), 0, 1) * (1 - dd)); if (o.t >= o.len) C.one = null; }
       // ponerse de pie: U recorre la animación hasta que se endereza; ya erguida se mece con el tramo final; al abalanzarse (escenas) se echa hacia delante
       if (U > 0.001) { samp('levantar', U * 61 + (U > 0.97 ? 11 + 11 * Math.sin(time * 0.9 + C.ph) : 0) - 14 * clamp(C.lunge, 0, 1), false, P1); blend(P0, P1, sm(U / 0.12)); }
@@ -72,7 +72,8 @@ export function makeCreature() {
       bones[BN.Torax].quaternion.multiply(_q.setFromAxisAngle(AXX, 0.014 * Math.sin(time * 1.7 + C.ph)));
       if (C.mouth) bones[BN.Mandibula].quaternion.multiply(_q.setFromAxisAngle(AXX, C.mouth * 0.5));
       // se alza sobre las patas traseras mientras se funde con el modelo de pie; muerto, vuelca de lado
-      piv.rotation.set(0, 0, dd * 1.4); piv.position.y = 0.04 + dd * 0.16;
+      // muerto: se desploma de lado con las patas estiradas (C.side dice hacia cuál), con un pequeño rebote al tocar el suelo
+      const fall = dd * dd * (3 - 2 * dd), bounce = Math.sin(Math.min(1, dd * 1.15) * Math.PI) * 0.05 * (1 - dd); piv.rotation.set(0, 0, (C.side || 1) * fall * (C.fallA ?? 1.5)); piv.position.y = 0.04 + fall * (C.fallY ?? 0.17) + bounce;
     }
   };
   C.showEyes = (v) => eyes.forEach((e) => e.visible = v);

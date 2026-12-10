@@ -49,7 +49,7 @@ export function initTouch(G, inp) {
     const b = e.target.closest('button'); if (!b) return; e.preventDefault(); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 140);
     if (b.dataset.k) key(b.dataset.k);
     else if (b.id === 'tatk') { if (playing()) G.player.attack(); }
-    else if (b.id === 'tweapon') { const P = G.player, have = ['hacha', 'pistola', 'spray', 'piedra'].filter((w) => G.inv.has(w)); if (!have.length) return G.toast('No llevas armas'); const w = have[(have.indexOf(P.weapon) + 1) % have.length]; P.equip(w); }
+    else if (b.id === 'tweapon') { const P = G.player, have = ['hacha', 'pistola', 'escopeta', 'spray', 'piedra', 'bengala'].filter((w) => G.inv.has(w)); if (!have.length) return G.toast('No llevas armas'); const w = have[(have.indexOf(P.weapon) + 1) % have.length]; P.equip(w); }
   }, { passive: false });
   $('skip').addEventListener('touchstart', (e) => { e.preventDefault(); key('Enter'); }, { passive: false });
   $('reader').addEventListener('click', () => { if (on) key('KeyE'); });

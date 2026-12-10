@@ -19,25 +19,40 @@ export function makeEnemies(G) {
   E.hunt = (e, pos, scream = true) => { if (e.state === 'dead' || e.state === 'stun') return; const was = e.state; setState(e, 'hunt'); if (!goto(e, pos.x, pos.z)) { setState(e, 'listen', 3); if (Math.hypot(e.pos.x - (W.HOUSE.x0 + 10), e.pos.z - (W.HOUSE.z0 + 5)) < 16) AU.play('bang', { pos: e.pos }); } if (scream && was !== 'hunt' && was !== 'attack') { AU.play('screech', { pos: e.pos, p: 0.9 + Math.random() * 0.3 }); G.onHeard(); e.wind = 0.9; e.C.play('aullido', 15, 60, 1.6); } };
   E.investigate = (e, pos) => { setState(e, 'investigate'); if (!goto(e, pos.x, pos.z)) setState(e, 'listen', 2); AU.play('click', { pos: e.pos, p: 1.2 }); };
   // ruido flojo: se para, gruñe y se yergue moviendo la cabeza para localizarlo; después va a mirar
-  E.alertTo = (e, pos) => { setState(e, 'alert', 2.3 + Math.random() * 0.9); e.heard.set(pos.x, 0, pos.z); e.path = null; AU.play('alert', { pos: e.pos, p: 0.9 + Math.random() * 0.25 }); };
+  E.alertTo = (e, pos) => { setState(e, 'alert', 2.6 + Math.random() * 1.2); e.nap = false; e.heard.set(pos.x, 0, pos.z); e.path = null; AU.play('alert', { pos: e.pos, p: 0.9 + Math.random() * 0.25 }); };
   const wake = (e) => { if (e.hide === 'techo') { setState(e, 'drop', 0.55); AU.play('screech', { pos: e.pos, p: 1.2 }); G.onHeard(); } else { e.C.squat = 0; e.C.hunch = 0.5; E.hunt(e, G.player.pos); } };
   E.hear = (pos, R, byPlayer) => {
     for (const e of E.list) {
-      if (e.state === 'dead' || e.state === 'stun') continue; const d = Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z); if (d > R) continue; const loud = R >= 13 || R - d > 7;
+      if (e.state === 'dead' || e.state === 'stun') continue; const d = Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z), near = byPlayer && R >= 4 && d <= 5;   // a menos de 5 m oye cualquier ruido que no sea ir agachado
+      if (d > R && !near) continue; const loud = R >= 13 || R - d > 7;
       if (e.state === 'drop') continue; if (e.state === 'hidden') { if (d < R * 0.45) wake(e); continue; }
-      if (e.state === 'sleep') { if (d < R * 0.42) { E.hunt(e, pos); } continue; }
+      if (e.state === 'sleep') { if (d < R * 0.42) E.hunt(e, pos); else if (near) { E.alertTo(e, pos); e.nap = true; e.alert = 1; } continue; }
       if (e.state === 'attack') continue;
       if (e.state === 'hunt') { if (e.repath <= 0.35 || d < 4) goto(e, pos.x, pos.z); else e.target.set(pos.x, 0, pos.z); continue; }
       if (e.state === 'listen' || loud || ++e.alert >= 3) E.hunt(e, pos); else if (e.state === 'wander') E.alertTo(e, pos); else if (e.state === 'alert') e.heard.set(pos.x, 0, pos.z); else if (e.state === 'investigate') E.investigate(e, pos);
     }
   };
-  E.damage = (e, d) => {
-    if (e.state === 'dead') return; e.hp -= d;
-    if (e.hp <= 0) { setState(e, 'dead'); AU.play('death', { pos: e.pos }); G.noise(e.pos, 16, false); G.flags.kills = (G.flags.kills || 0) + 1; }
+  E.damage = (e, d, o = {}) => {
+    if (e.state === 'dead') return; e.hp -= d; const P = G.player, dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, l = Math.hypot(dx, dz) || 1, kill = e.hp <= 0;
+    if (e.state === 'hidden' && e.hide === 'techo') { e.C.g.rotation.z = 0; e.pos.y = W.floorY(e.pos.x, e.pos.z); }
+    if (G.gore) { G.gore.burst(tmp.set(e.pos.x, e.pos.y + (e.C.u > 0.5 ? 1.15 : 0.6), e.pos.z), dx / l, dz / l, kill ? 30 : 16, o.shot ? 5 : 3.2); if (kill) G.gore.pool(e.pos); G.flags.gore = Math.min(1, (G.flags.gore || 0) + (l < 3 ? (kill ? 0.2 : 0.08) : 0)); }
+    for (let k = 0, st = (o.push ?? 0.5) / 4; k < 4; k++) if (!W.blocked(e.pos.x + dx / l * st, e.pos.z + dz / l * st)) { e.pos.x += dx / l * st; e.pos.z += dz / l * st; e.pos.y = W.floorY(e.pos.x, e.pos.z); }
+    if (kill) { e.C.side = Math.random() < 0.5 ? -1 : 1; e.C.one = null; setState(e, 'dead'); AU.play('death', { pos: e.pos }); AU.play('thud', { pos: e.pos }); G.noise(e.pos, 16, false); G.flags.kills = (G.flags.kills || 0) + 1; }
     else { AU.play('pain', { pos: e.pos }); setState(e, 'stun', 0.9); e.long = false; e.then = 'hunt'; }
   };
   E.stun = (e, t) => { if (e.state === 'dead') return; AU.play('screech', { pos: e.pos, p: 1.5 }); setState(e, 'stun', t); e.long = true; e.then = 'listen'; };
   E.kill = (e) => { e.hp = 0; e.C.g.rotation.z = 0; e.pos.y = W.floorY(e.pos.x, e.pos.z); setState(e, 'dead'); e.C.dd = 1; e.C.u = 0; e.C.sq = e.C.squat = 0; };
+  // refuerzos: un ruido fuerte hace acudir de 1 a 4 criaturas que no estaban a la vista; contestan aullando desde lejos y corren hacia el ruido
+  let sumT = 0, sumN = 0; E.alarm = 0;
+  E.summon = (pos, r) => {
+    if (sumT > 0) return 0; const P = G.player, have = E.list.filter(e => e.sum && e.state !== 'dead').length; let n = Math.min(4 - have, r >= 100 ? 2 + ((Math.random() * 3) | 0) : r >= 60 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1 + (Math.random() < 0.25 ? 1 : 0));   // un disparo trae a 2; solo la escopeta o la dinamita pueden traer a 4 if (n <= 0) return 0;
+    let made = 0; for (let i = 0; i < 90 && made < n; i++) { const a = Math.random() * 6.28, d = 15 + Math.random() * 16, x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d;
+      if (!W.navOk(x, z) || W.inHouse(x, z) || Math.hypot(x - P.pos.x, z - P.pos.z) < 13 || W.navLine(x, z, P.pos.x, P.pos.z)) continue; const path = W.findPath(x, z, pos.x, pos.z); if (!path || path.length > 70) continue;
+      const e = E.spawn('s' + (sumN++), x, z, { mode: 'still' }); e.sum = true; e.away = 0; e.call = 0.5 + made * 0.9 + Math.random() * 0.5; e.heard.set(pos.x, 0, pos.z); e.state = 'call'; made++; }
+    if (!made) return 0; sumT = 50; E.alarm = 14; G.onHeard();
+    for (let k = 0; k < 2 + made; k++) setTimeout(() => AU.play('screech', { vol: 0.16 + Math.random() * 0.2, p: 0.75 + Math.random() * 0.4 }), 300 + k * 650 + Math.random() * 500);   // más aullidos, lejos, contestando
+    return made;
+  };
   // ronda: da vueltas alrededor de su sitio, saltándose los tramos del círculo que caen dentro de una pared
   const ring = (e) => { for (const rr of [e.cr, e.cr * 0.6]) for (let k = 1; k <= 7; k++) { const a = e.ca + e.cdir * 0.8 * k, x = e.home.x + Math.cos(a) * rr, z = e.home.z + Math.sin(a) * rr;
     if (W.blocked(x, z) || !goto(e, x, z) || e.path.length > 14) { e.path = null; continue; } e.ca = a; return true; } return false; };
@@ -52,9 +67,12 @@ export function makeEnemies(G) {
 
   E.update = (dt, time) => {
     const P = G.player, nv = G.player.nv || G.selfieNV; let nearest = 99, hunting = 0;
+    sumT -= dt; E.alarm = Math.max(0, E.alarm - dt); let gone = null;
     for (const e of E.list) {
       const C = e.C, pd = Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z); C.showEyes(nv && e.state !== 'dead');
-      if (e.state === 'dead') { if ((e.deadT += dt) < 2.5) C.tick(dt, time); continue; }
+      if (e.state === 'call') { C.g.visible = pd < 55; if ((e.call -= dt) <= 0) E.hunt(e, e.heard); else { C.tick(dt, time); continue; } }
+      if (e.sum && e.state === 'wander') { if (pd > 20 && (e.away += dt) > 25) { (gone = gone || []).push(e); continue; } } else if (e.sum) e.away = 0;
+      if (e.state === 'dead') { if ((e.deadT += dt) < 3.5) C.tick(dt, time); continue; }
       C.g.visible = pd < 55; if (pd > 60 && e.state !== 'hunt') { continue; }
       if (e.state !== 'sleep' && e.state !== 'hidden') nearest = Math.min(nearest, pd); e.t -= dt; e.repath -= dt; e.alert = Math.max(0, e.alert - dt * 0.12); C.lunge = Math.max(0, C.lunge - dt * 2.5);
       // contacto
@@ -71,7 +89,7 @@ export function makeEnemies(G) {
             if (e.t <= 0) { if (Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) > e.cr + 2.5) { e.back = goto(e, e.home.x, e.home.z); if (!e.back) { e.path = null; e.home.x = e.pos.x; e.home.z = e.pos.z; } }
               else if (e.mode !== 'circle' || !ring(e)) { e.t = 4 + Math.random() * 6; e.stand = undefined; } } }
           break; }
-        case 'alert': C.up = 1; C.hunch = 0.4; face(e, e.heard.x, e.heard.z, dt * 0.3); C.look = Math.sin(time * 2.7 + e.ph0) * 0.8; C.tilt = Math.sin(time * 1.9 + e.ph0) * 0.38; if (e.t <= 0) E.investigate(e, e.heard); break;
+        case 'alert': C.up = 1; C.hunch = 0.4; face(e, e.heard.x, e.heard.z, dt * 0.3); C.look = Math.sin(time * 2.7 + e.ph0) * 0.8; C.tilt = Math.sin(time * 1.9 + e.ph0) * 0.38; if (e.t <= 0) { if (e.alert >= 1.6) E.investigate(e, e.heard); else if (e.nap) { e.nap = false; setState(e, 'sleep'); C.hunch = 1.1; C.squat = 1; } else { setState(e, 'wander', 0.4); e.path = null; e.back = goto(e, e.home.x, e.home.z); if (!e.back) e.path = null; } } break;
         case 'investigate': C.up = 0; C.hunch = 0.7; if (follow(e, dt, 2.7)) { setState(e, 'listen', 4 + Math.random() * 3); AU.play('sniff', { pos: e.pos }); } break;
         case 'hunt': {
           hunting++; C.up = 0; C.hunch = 0.5;
@@ -92,9 +110,10 @@ export function makeEnemies(G) {
       }
       if (e.state !== 'hunt' && e.state !== 'attack') { e.clickT -= dt; if (e.clickT <= 0) { e.clickT = e.state === 'listen' ? 1 + Math.random() * 1.5 : 3 + Math.random() * 6; AU.play('click', { pos: e.pos, p: 0.85 + Math.random() * 0.4, vol: 0.9 }); } }
       // trampas
-      for (const t of G.traps) { if (t.cool > 0 || Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) > 0.9) continue; if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
+      for (const t of G.traps) { if (t.cool > 0 || Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) > 0.9) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
       C.tick(dt, time);
     }
+    if (gone) for (const e of gone) { G.scene.remove(e.C.g); E.list.splice(E.list.indexOf(e), 1); }
     G.traps = G.traps.filter(t => { t.cool = Math.max(0, (t.cool || 0) - dt); return !t.dead; });
     E.nearest = nearest; E.hunting = hunting;
   };

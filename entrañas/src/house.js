@@ -58,6 +58,12 @@ export function buildHouse(W) {
   P('vintage_grandfather_clock_01', 6.45, 9.5, Math.PI); W.clockPos = new THREE.Vector3(X(6.45), Y + 1.2, Z(9.5));
   frame('n_familia', 'familia', 6.88, 5, -Math.PI / 2, 0.6, 0.45); frame('n_recorte', 'recorte', 0.12, 8.6, Math.PI / 2, 0.42, 0.55);
   addNote(W, 'n_compra', 'compra', X(3.3), Z(4.9), { y: Y + 0.46 }); addPickup(W, 'p_h_power', 'powerbank', 1, X(3.75), Z(5.0), { y: Y + 0.46 }); W.addLamp(X(0.9), Z(9.3), Y, 'l_living');
+  // --- luz eléctrica: bombillas colgadas en cada cuarto (dentro de la casa no hace falta la linterna)
+  { const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.5, 1.5) }), cm = new THREE.MeshStandardMaterial({ color: 0x15120e, roughness: 0.8 }); W.houseLights = [];
+    for (const [lx, lz] of [[3.5, 5], [10.3, 2.4], [10.3, 7.6], [17, 5]]) { const l = new THREE.PointLight(0xffdcae, 17, 11, 1.5); l.position.set(X(lx), Y + 2.05, Z(lz)); scene.add(l); W.houseLights.push(l);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), bm); b.position.copy(l.position); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.5, 5), cm); c.position.set(X(lx), Y + 2.33, Z(lz)); scene.add(b, c); } }
+  // escopeta del dormitorio, apoyada junto a la cama, y sus cinco cartuchos
+  addPickup(W, 'p_escopeta', 'escopeta', 1, X(8.35), Z(7.5), { y: Y }); addPickup(W, 'p_cartuchos', 'cartuchos', 5, X(8.75), Z(7.2), { y: Y });
   // --- cocina
   P('WoodenTable_01', 10.4, 2.5, 0); P('painted_wooden_chair_01', 10.4, 1.4, 0); P('painted_wooden_chair_01', 10.4, 3.6, Math.PI); P('painted_wooden_chair_01', 11.9, 2.6, -1.9, { rz: 0, col: false }); P('electric_stove', 13.3, 0.55, 0); P('Barrel_01', 7.6, 0.6, 0, { s: 0.8 });
   const tb = new THREE.Box3().setFromObject(scene.children[scene.children.length - 6]); const ty = Math.min(tb.max.y, Y + 1.0);

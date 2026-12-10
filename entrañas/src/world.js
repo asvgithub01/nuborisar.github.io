@@ -273,6 +273,11 @@ export function itemVisual(item) {
   const g = new THREE.Group(), add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   switch (item) {
     case 'pilas': add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0xb87333, 0.35, { metalness: 0.7 }), -0.02, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0x222222, 0.4, { metalness: 0.5 }), 0.02, 0.014, 0.03, 0, Math.PI / 2 + 0.4); break;
+    case 'escopeta': { const wood = stdc(0x4a2c18, 0.6), steel = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.35, metalness: 0.8 });   // culata hacia +z, cañones hacia -z
+      add(new THREE.BoxGeometry(0.042, 0.1, 0.3), wood, 0, 0.022, 0.3, 0.16); add(new THREE.BoxGeometry(0.04, 0.06, 0.12), wood, 0, 0.035, 0.1, 0.5); add(new THREE.BoxGeometry(0.048, 0.066, 0.2), steel, 0, 0.07, -0.04);
+      for (const sx of [-0.0135, 0.0135]) add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.56, 10), steel, sx, 0.082, -0.42, Math.PI / 2); add(new THREE.BoxGeometry(0.05, 0.034, 0.26), wood, 0, 0.056, -0.3);
+      add(new THREE.TorusGeometry(0.026, 0.004, 5, 12, Math.PI), steel, 0, 0.036, 0.0, 0, Math.PI).rotation.y = Math.PI / 2; add(new THREE.BoxGeometry(0.006, 0.03, 0.008), steel, 0, 0.03, -0.005, 0.3); break; }
+    case 'cartuchos': for (let i = 0; i < 5; i++) { const a = i * 1.3, x = Math.cos(a) * 0.035 * (i ? 1 : 0), z = Math.sin(a) * 0.035 * (i ? 1 : 0); add(new THREE.CylinderGeometry(0.0105, 0.0105, 0.05, 8), stdc(0xa01c14, 0.5), x, 0.027, z); add(new THREE.CylinderGeometry(0.0112, 0.0112, 0.012, 8), new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.35, metalness: 0.8 }), x, 0.006, z); } break;
     case 'bengala': { const f = flareMesh(false); f.position.set(0, 0.036, 0); f.rotation.y = 0.5; const f2 = flareMesh(false); f2.position.set(0.05, 0.036, 0.03); f2.rotation.y = 0.95; g.add(f, f2); g.traverse(o => o.castShadow = true); } break;
     case 'venda': add(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), stdc(0xe8e4d8, 0.95), 0, 0.035, 0, 0, Math.PI / 2); break;
     case 'tela': add(new THREE.BoxGeometry(0.28, 0.035, 0.2), stdc(0x6a5a4a, 1), 0, 0.02, 0); add(new THREE.BoxGeometry(0.22, 0.03, 0.18), stdc(0x7a6850, 1), 0.02, 0.05, 0.01, 0, 0.1); break;
@@ -284,6 +289,7 @@ export function itemVisual(item) {
     case 'powerbank': add(new THREE.BoxGeometry(0.07, 0.02, 0.14), stdc(0x15151a, 0.3), 0, 0.01, 0); break;
     case 'dinamita': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), stdc(0x9a2018, 0.8), i * 0.042 - 0.042, 0.02, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.14, 0.045, 0.03), stdc(0x111111, 0.9), 0, 0.02, 0); break;
     case 'spray': if (has('lubricant_spray')) { const c = spawn('lubricant_spray', 1.25); c.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setRGB(1, 0.45, 0.4); } }); g.add(c); break; } add(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 12), stdc(0xb01818, 0.4), 0, 0.09, 0); break;
+    case 'senuelo': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); add(new THREE.TorusGeometry(0.05, 0.006, 5, 14), stdc(0x8a7a5a, 1), 0.04, 0.008, 0.02, Math.PI / 2); break;
     case 'campana': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); break;
     default: add(new THREE.BoxGeometry(0.21, 0.004, 0.29), stdc(item === 'foto' ? 0xe8e6e0 : 0xd8cfae, 1), 0, 0.004, 0);
   }
@@ -333,7 +339,7 @@ function buildDecor(W) {
   corpse(W, N.D.x + 1.5, N.D.z - 2.2, 2.2); addPickup(W, 'p_d_tela', 'tela', 1, N.D.x + 1.0, N.D.z - 1.4); rockPile(W, 'rk_d', N.D.x - 1.5, N.D.z + 2); addPickup(W, 'p_d_estaca', 'estaca', 1, N.D.x + 2.2, N.D.z + 1.6);
   W.zone('z_fork', N.D.x, N.D.z, 4);
   // --- E: galería inundada
-  addPickup(W, 'p_a_beng', 'bengala', 2, N.A.x + 2.5, N.A.z + 2); addPickup(W, 'p_e_beng', 'bengala', 2, N.E.x - 4, N.E.z + 5); addPickup(W, 'p_f2_beng', 'bengala', 2, N.F2.x - 1, N.F2.z + 2); addPickup(W, 'p_k_beng', 'bengala', 2, N.K.x - 1, N.K.z + 3);
+  addPickup(W, 'p_a_beng', 'bengala', 2, N.A.x + 2.5, N.A.z + 2); addPickup(W, 'p_e_beng', 'bengala', 2, N.E.x - 4, N.E.z + 5); addPickup(W, 'p_f2_beng', 'bengala', 2, N.F2.x - 1, N.F2.z + 2); addPickup(W, 'p_k_beng', 'bengala', 2, N.K.x - 1, N.K.z + 3); addPickup(W, 'p_k_dinamita', 'dinamita', 1, N.K.x + 1.2, N.K.z + 2.6); addPickup(W, 'p_f2_dinamita', 'dinamita', 1, N.F2.x - 2.6, N.F2.z + 0.4);
   addPickup(W, 'p_e_pilas', 'pilas', 1, N.E.x - 5, N.E.z + 4); addPickup(W, 'p_e_cuerda', 'cuerda', 1, N.E.x + 6, N.E.z - 3); rockPile(W, 'rk_e', N.DE.x + 0.8, N.DE.z);
   W.zone('z_water', N.E.x, N.E.z + 6, 5);
   { const e = N.E2; corpse(W, e.x + 2, e.z - 1.5, -1, 0x355a35); addNote(W, 'n_ranger', 'ranger', e.x + 1.2, e.z - 0.6); addPickup(W, 'p_llave', 'llave', 1, e.x + 2.2, e.z - 0.9); addPickup(W, 'p_pistola', 'pistola', 1, e.x + 2.9, e.z - 2.1); addPickup(W, 'p_e2_balas', 'balas', 3, e.x + 2.6, e.z - 2.5); addPickup(W, 'p_e2_venda', 'venda', 1, e.x + 0.6, e.z + 1.6); }
@@ -371,7 +377,7 @@ function buildDecor(W) {
     gate.position.set(gx, gy, 97.2); gate.rotation.y = 0.37; gate.traverse(o => o.castShadow = true); scene.add(gate); W.gate = gate; W.gateCol = W.addCol(gx - 0.9, 93.5, gx + 0.9, 101.5);
     W.addInter({ id: 'gate', kind: 'gate', pos: new THREE.Vector3(gx - 0.3, gy + 1.2, 97.2), r: 2.2 });
     wallText(W, gx - 1.5, 94.9, gy + 2.0, 0.5, 'MINA BLACKWOOD Nº6\nCLAUSURADA 1931', '#b8a070', 2.2);
-    const j = N.J; W.place('wooden_crate_02', j.x + 1.2, j.z - 1.6, 0.2); W.place('Barrel_01', j.x - 0.5, j.z - 1.9, 0); addPickup(W, 'p_dinamita', 'dinamita', 1, j.x + 1.2, j.z - 1.6, { y: W.floorY(j.x + 1.2, j.z - 1.6) + 0.52 }); addNote(W, 'n_mina', 'mina', j.x + 0.2, j.z + 1.4); addPickup(W, 'p_j_estaca', 'estaca', 2, j.x - 1.4, j.z + 1.6); addPickup(W, 'p_j_venda', 'venda', 1, j.x + 2, j.z + 1.2);
+    const j = N.J; W.place('wooden_crate_02', j.x + 1.2, j.z - 1.6, 0.2); W.place('Barrel_01', j.x - 0.5, j.z - 1.9, 0); addPickup(W, 'p_dinamita', 'dinamita', 2, j.x + 1.2, j.z - 1.6, { y: W.floorY(j.x + 1.2, j.z - 1.6) + 0.52 }); addNote(W, 'n_mina', 'mina', j.x + 0.2, j.z + 1.4); addPickup(W, 'p_j_estaca', 'estaca', 2, j.x - 1.4, j.z + 1.6); addPickup(W, 'p_j_venda', 'venda', 1, j.x + 2, j.z + 1.2);
     W.zone('z_mine', j.x, j.z, 4);
     // ascensor
     const k = N.K, ky = W.floorY(k.x + 2, k.z), cage = new THREE.Group(), cm = mat('rusty_metal_02', 1, 1, { metalness: 0.6 });

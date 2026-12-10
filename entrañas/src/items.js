@@ -17,12 +17,16 @@ export const ITEMS = {
   cuerda: { n: 'Cuerda', i: '🪢', d: 'Unos metros de cuerda de escalada.' },
   estaca: { n: 'Estacas', i: '🪵', d: 'Madera astillada y afilada.' },
   latas: { n: 'Latas vacías', i: '🥫', d: 'Hacen mucho ruido si se golpean.' },
-  campana: { n: 'Campana antiosos', i: '🔔', d: 'La que llevabas colgada. Sirve para una alarma.' },
+  campana: { n: 'Campana antiosos', i: '🔔', d: 'La que llevabas colgada. Sirve para una alarma o para un señuelo.' },
+  senuelo: { n: 'Señuelo de campana', i: '🛎️', d: 'La campana atada a una cuerda. Lánzala: tintinea unos segundos donde caiga y los atrae allí. Después puedes recogerla.', act: 'Lanzar' },
+  trampa_dinamita: { n: 'Trampa explosiva', i: '💥', d: 'Un cartucho con un cordel tenso. Revienta a lo que lo pise y a todo lo que tenga cerca. Lo oirá toda la cueva.', act: 'Colocar' },
   piedra: { n: 'Piedras', i: '🪨', d: 'Lánzalas lejos: ellos van al ruido. [4] para empuñar.', act: 'Empuñar' },
   bengala: { n: 'Bengalas', i: '🎇', d: 'Arde un minuto con luz roja. Lánzala lejos para ver lo que la linterna no alcanza. Su siseo atrae a lo que esté cerca. [5]', act: 'Empuñar' },
   hacha: { n: 'Hacha de mano', i: '🪓', d: 'Dos golpes bastan. Son frágiles. [1]', act: 'Empuñar' },
   pistola: { n: 'Revólver del guarda', i: '🔫', d: 'Mata de un tiro. Lo oirá toda la cueva. [2]', act: 'Empuñar' },
   balas: { n: 'Balas', i: '⁍', d: 'Munición del revólver.' },
+  escopeta: { n: 'Escopeta de dos cañones', i: '🔫', d: 'Barre lo que tengas delante a pocos metros. El estampido atrae a todo lo que haya en la cueva. [6]', act: 'Empuñar' },
+  cartuchos: { n: 'Cartuchos', i: '▮', d: 'Munición de la escopeta.' },
   spray: { n: 'Espray antiosos', i: '🧴', d: 'Aturde unos segundos a lo que tengas delante. [3]', act: 'Empuñar' },
   tienda: { n: 'Tienda de campaña', i: '⛺', d: 'Móntala en un lugar tranquilo para descansar y GUARDAR la partida.', act: 'Montar y guardar' },
   despertador: { n: 'Despertador de cuerda', i: '⏰', d: 'Déjalo en el suelo: sonará a los 10 segundos y los atraerá.', act: 'Dar cuerda y dejar' },
@@ -31,12 +35,14 @@ export const ITEMS = {
   llave: { n: 'Llave de la casa', i: '🗝️', d: 'La llevaba el guarda forestal.' },
   fusible: { n: 'Fusible principal', i: '🧪', d: 'Del montacargas de la mina.' },
   cizalla: { n: 'Cizalla', i: '✂️', d: 'Corta cadenas.' },
-  dinamita: { n: 'Dinamita', i: '🧨', d: 'Tres cartuchos y una mecha larga.' },
+  dinamita: { n: 'Dinamita', i: '🧨', d: 'Cartuchos con mecha. Enciende uno y déjalo: explota a los 6 segundos. Guarda uno si quieres volar el pozo.', act: 'Encender y dejar' },
 };
 const RECIPES = [
   { out: 'trampa_estacas', need: { estaca: 2, cuerda: 1 } },
   { out: 'trampa_latas', need: { cuerda: 1, latas: 1 } },
   { out: 'trampa_latas', need: { cuerda: 1, campana: 1 }, alt: ' (con campana)' },
+  { out: 'senuelo', need: { campana: 1, cuerda: 1 } },
+  { out: 'trampa_dinamita', need: { dinamita: 1, cuerda: 1 } },
 ];
 const needTxt = (need) => Object.entries(need).map(([k, v]) => `${v}× ${ITEMS[k].n}`).join(' + ') || 'nada';
 
@@ -51,6 +57,7 @@ export function makeInventory(G) {
   inv.placeTrap = (type, pos, quiet) => {
     const g = new THREE.Group();
     if (type === 'estacas') for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.55, 6), new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 })); s.position.set((i % 3 - 1) * 0.25, 0.22, ((i / 3 | 0) - 1) * 0.25); s.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5); s.castShadow = true; g.add(s); }
+    else if (type === 'dinamita') { const d = itemVisual('dinamita'); d.position.y = 0.02; g.add(d); const m = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 }); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6), m); p.position.set(s * 0.8, 0.15, 0); g.add(p); } const l = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1.6, 4), new THREE.MeshStandardMaterial({ color: 0x8a7a5a })); l.rotation.z = Math.PI / 2; l.position.y = 0.2; g.add(l); }
     else { const m = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 }); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), m); p.position.set(s * 0.9, 0.25, 0); g.add(p); } const l = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.8, 4), new THREE.MeshStandardMaterial({ color: 0xa89060 })); l.rotation.z = Math.PI / 2; l.position.y = 0.4; g.add(l); const cans = itemVisual('latas'); cans.position.y = 0.26; g.add(cans); g.rotation.y = G.player.yaw; }
     g.position.copy(pos); G.scene.add(g); G.traps.push({ type, pos: pos.clone(), obj: g, cool: 0 }); if (!quiet) { G.audio.play('pickup'); G.player.emit(4); }
   };
@@ -65,10 +72,12 @@ export function makeInventory(G) {
       case 'powerbank': inv.take(id); P.phone = Math.min(100, P.phone + 70); A.play('beep'); G.toast('Móvil cargado'); break;
       case 'venda': if (P.health >= 100) return G.toast('No estás herido'); inv.take(id); P.health = Math.min(100, P.health + 35); A.play('tape', { vol: 0.5 }); P.emit(3); break;
       case 'botiquin': inv.take(id); P.health = 100; A.play('zip'); P.emit(3); break;
-      case 'hacha': case 'pistola': case 'spray': case 'piedra': case 'bengala': P.weapon = id; inv.close(); break;
+      case 'hacha': case 'pistola': case 'escopeta': case 'spray': case 'piedra': case 'bengala': P.weapon = id; inv.close(); break;
       case 'tienda': inv.close(); G.camp(); break;
       case 'despertador': { const p = placeSpot(); if (!p) return; inv.take(id); const o = spawn('alarm_clock_01'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 10, ring: 16, obj: o, tick: 0 }); A.play('zip'); P.emit(4); G.toast('Sonará en 10 segundos. Aléjate.'); inv.close(); break; }
-      case 'trampa_estacas': case 'trampa_latas': { const p = placeSpot(); if (!p) return; inv.take(id); inv.placeTrap(id === 'trampa_estacas' ? 'estacas' : 'latas', p); G.toast('Trampa colocada'); inv.close(); break; }
+      case 'dinamita': { const p = placeSpot(); if (!p) return; inv.take(id); const o = itemVisual('dinamita'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 6, ring: 1, obj: o, tick: 0, boom: true }); A.play('lighter'); P.emit(4); G.toast('Mecha encendida: 6 segundos. ¡Corre!'); inv.close(); break; }
+      case 'senuelo': { inv.take(id); const m = itemVisual('campana'); m.scale.setScalar(1.6); m.position.copy(G.camera.position); G.scene.add(m); P.proj.push({ m, v: P.dir().clone().multiplyScalar(13).add(new THREE.Vector3(0, 3, 0)), bell: true }); A.play('swing', { vol: 0.5 }); inv.close(); break; }
+      case 'trampa_estacas': case 'trampa_latas': case 'trampa_dinamita': { const p = placeSpot(); if (!p) return; inv.take(id); inv.placeTrap(id === 'trampa_estacas' ? 'estacas' : id === 'trampa_dinamita' ? 'dinamita' : 'latas', p); G.toast('Trampa colocada'); inv.close(); break; }
     }
     inv.render();
   };
