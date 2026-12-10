@@ -155,7 +155,7 @@ function spawnAll() {
   // escondidos: busca cerca de cada sitio un punto con techo a mano (para colgarse) o pegado a la pared (para agazaparse)
   const W = G.world, spot = (n, techo, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z) || W.inHouse(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z), d = W.dist(x, z); if (techo ? h > 2.6 && h < 5.5 && d > 1.2 : d > 0.85 && d < 1.5) return [x, z]; } return null; };
   if (W.deepReady) spawnDeep(); else W.onDeep = spawnDeep;
-  [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h8', N.C, 0, 5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
+  [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
 }
 G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole

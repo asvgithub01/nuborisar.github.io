@@ -67,7 +67,7 @@ function buildForest() {
 }
 
 export function setupCutscenes(G) {
-  const cam = G.camera, AU = G.audio, av = buildDani(A.dani.buf, A.dani.tex); G.avatar = av; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const cam = G.camera, AU = G.audio, av = buildDani(A.dani.buf, A.dani.tex, A.dani.rig, A.dani.boca); G.avatar = av; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   let subTok = 0;
   G.say = async (text, { who = 'DANI', whisper = false, hold = 250 } = {}) => {
     if (G.skip) return; const tok = ++subTok; $('subs').innerHTML = (who ? `<span class="who">${who}:</span>` : '') + text; $('subs').style.opacity = 1; av.talk = 1;

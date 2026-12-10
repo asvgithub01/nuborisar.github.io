@@ -45,8 +45,8 @@ export async function loadAll(renderer, onProgress) {
     const [arriba, lado, colg_verde, colg_azul, colg_rojo] = await Promise.all(['arriba', 'lado', 'colg_verde', 'colg_azul', 'colg_rojo'].map(one)); A.muertos = { arriba, lado, colg_verde, colg_azul, colg_rojo }; tick(); })());
   // Dani, el youtuber (modelo del usuario, Meshy): malla reducida con tools/avatar-decimate.mjs; el esqueleto se monta en dani.js
   jobs.push((async () => {
-    const [d, nr, r, buf] = await Promise.all([loadTex('assets/dani/diff.jpg', true), loadTex('assets/dani/nor.jpg'), loadTex('assets/dani/rough.jpg'), fetch('assets/dani/mesh.bin').then(x => x.arrayBuffer())]);
-    for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.dani = { buf, tex: { d, n: nr, r } }; tick();
+    const [d, nr, r, buf] = await Promise.all([loadTex('assets/dani/diff.jpg', true), loadTex('assets/dani/nor.jpg'), loadTex('assets/dani/rough.jpg'), fetch('assets/dani/mesh.bin').then(x => x.arrayBuffer())]), [rig, boca] = await Promise.all([fetch('assets/dani/rig.json').then(x => x.json()), fetch('assets/dani/boca.bin').then(x => x.arrayBuffer())]);
+    for (const t of [d, nr, r]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.dani = { buf, rig, boca, tex: { d, n: nr, r } }; tick();
   })());
   await Promise.all(jobs);
 }
