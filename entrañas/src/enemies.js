@@ -40,7 +40,7 @@ export function makeEnemies(G) {
     if (e.state === 'hidden' && e.hide === 'techo') { e.C.g.rotation.z = 0; e.pos.y = W.floorY(e.pos.x, e.pos.z); }
     if (G.gore) { G.gore.burst(tmp.set(e.pos.x, e.pos.y + (e.C.u > 0.5 ? 1.15 : 0.6), e.pos.z), dx / l, dz / l, kill ? 30 : 16, o.shot ? 5 : 3.2); if (kill) G.gore.pool(e.pos); G.flags.gore = Math.min(1, (G.flags.gore || 0) + (l < 3 ? (kill ? 0.2 : 0.08) : 0)); }
     for (let k = 0, st = (o.push ?? 0.5) / 4; k < 4; k++) if (!W.blocked(e.pos.x + dx / l * st, e.pos.z + dz / l * st)) { e.pos.x += dx / l * st; e.pos.z += dz / l * st; e.pos.y = W.floorY(e.pos.x, e.pos.z); }
-    if (kill) { e.C.side = Math.random() < 0.5 ? -1 : 1; e.C.one = null; setState(e, 'dead'); AU.play('death', { pos: e.pos }); AU.play('thud', { pos: e.pos }); G.noise(e.pos, 16, false); G.flags.kills = (G.flags.kills || 0) + 1; }
+    if (kill) { e.C.side = Math.random() < 0.5 ? -1 : 1; e.C.one = null; setState(e, 'dead'); AU.play('death', { pos: e.pos }); AU.play('thud', { pos: e.pos }); G.noise(e.pos, 16, false); G.flags.kills = (G.flags.kills || 0) + 1; if (G.onKill) G.onKill(o.by || 'tiro'); }
     else { AU.play('pain', { pos: e.pos }); setState(e, 'stun', 0.9); e.long = false; e.then = 'hunt'; }
   };
   E.stun = (e, t) => { if (e.state === 'dead') return; AU.play('screech', { pos: e.pos, p: 1.5 }); setState(e, 'stun', t); e.long = true; e.then = 'listen'; };
@@ -115,7 +115,7 @@ export function makeEnemies(G) {
       }
       if (e.state !== 'hunt' && e.state !== 'attack') { e.clickT -= dt; if (e.clickT <= 0) { e.clickT = e.state === 'listen' ? 1 + Math.random() * 1.5 : 3 + Math.random() * 6; AU.play('click', { pos: e.pos, p: 0.85 + Math.random() * 0.4, vol: 0.9 }); } }
       // trampas
-      for (const t of G.traps) { if (t.cool > 0 || t.dead || !t.hit(e.pos)) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
+      for (const t of G.traps) { if (t.cool > 0 || t.dead || !t.hit(e.pos)) continue; if (t.type === 'dinamita') { G.scene.remove(t.obj); t.dead = true; G.toast('La trampa explosiva ha saltado'); G.explode(t.pos); break; } if (t.type === 'estacas') { AU.play('trap', { pos: t.pos }); G.scene.remove(t.obj); t.dead = true; E.damage(e, 500, { by: 'trampa' }); G.toast('Una trampa de estacas ha saltado'); } else { t.cool = 7; AU.play('cans', { pos: t.pos }); G.noise(t.pos, 20, false); G.toast('¡La alarma de latas!'); } }
       C.tick(dt, time);
     }
     // no se atraviesan entre ellos: los que están en pie y demasiado juntos se apartan (solo hacia suelo libre)

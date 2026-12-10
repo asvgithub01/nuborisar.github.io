@@ -31,7 +31,7 @@ G.flash = () => { G.player.pt.intensity = 30; };
 // explosión de dinamita: mata lo que haya a 6 m, te hiere si estás cerca y lo oye toda la cueva
 const boomL = new THREE.PointLight(0xffb060, 0, 45, 1.3); boomL.position.set(0, -60, 0); scene.add(boomL); let boomT = 0;
 G.explode = (pos) => { const P = G.player, A = G.audio; A.play('crack', { pos }); A.play('shotgun', { pos, vol: 1.6 }); A.play('rumble'); boomL.position.set(pos.x, pos.y + 0.9, pos.z); boomT = 0.6;
-  for (const e of [...G.enemies.list]) if (Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 6) G.enemies.damage(e, 500, { shot: true, push: 2 });
+  for (const e of [...G.enemies.list]) if (Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 6) G.enemies.damage(e, 500, { shot: true, push: 2, by: 'bomba' });
   const dp = Math.hypot(P.pos.x - pos.x, P.pos.z - pos.z); if (dp < 6) P.hurt(85 * (1 - dp / 6)); P.shake = Math.max(P.shake, clamp(1.4 - dp / 14, 0, 1)); G.noise(pos, 140, true); };
 let heardT = 0; G.onHeard = () => { heardT = 2.2; };
 G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
@@ -165,7 +165,19 @@ const SCARED = { caida: ['No, no, no, no. Esto no puede estar pasando.', 'Respir
   golpe: ['¡Perdón! Perdón, perdón, perdón…', '¿Qué estoy haciendo? ¿Qué coño estoy haciendo?', 'Se mueve. Ay, que se mueve. No, es… es por el golpe. Es por el golpe.', 'Lo siento. Lo siento mucho, tío.'] };
 G.fear = 0; let scareCd = 0, calmT = 6, calmN = 0; const seenBody = new Set();
 G.scare = (k, kind, force) => { G.fear = Math.max(G.fear, k); if (!kind || (scareCd > 0 && !force) || G.selfie || G.enemies.hunting) return; const L = SCARED[kind], key = 'sc_' + kind, i = (G.flags[key] || 0); G.flags[key] = i + 1; scareCd = 9; G.bark(L[i % L.length]); };
-function fearTick(dt) { const P = G.player, W = G.world; scareCd -= dt; const floor = G.enemies.hunting ? 0.85 : 0.3; G.fear = Math.max(floor, G.fear - dt * 0.035);
+/* al matar una criatura Dani flipa: frase según cómo la ha matado, un momento después y cuando ya nadie le persigue */
+const KILLED = {
+  hacha: ['La… la he matado. Yo. Con un hacha. Madre mía, la he matado.', 'No se mueve. ¿Está muerta? Dime que está muerta. Vale. Está muerta.', 'Tengo su sangre en las manos. Está caliente. Qué asco, qué asco, qué asco.', 'Se pueden matar. Sangran y se mueren, como todo. Vale. Vale, vale, vale.', 'Otra. He matado a otra a hachazos. ¿En qué me estoy convirtiendo aquí abajo?', 'No puedo dejar de mirarla. Hace un segundo quería comerme y ahora… nada.'],
+  trampa: ['¡Ha funcionado! Joder, ha funcionado. La trampa se la ha cargado.', 'Ni se ha enterado. Ha pasado por encima y… ya está. Madre mía.', 'Yo no la he tocado. Ha sido la trampa. Bueno… la trampa la puse yo. La he matado yo.', 'Funciona. Las estacas funcionan. Necesito más. Necesito muchas más.'],
+  bomba: ['¡La ha reventado! Hay… hay trozos por todas partes. Voy a vomitar.', 'Me pitan los oídos. ¿La he matado? La he matado. Y lo ha oído la cueva entera.', 'Dinamita. He matado a un bicho de esos con dinamita. Esto no se lo cree nadie.'],
+  tiro: ['Le he dado. Le he dado y ha caído. No me lo creo. Ha caído.', 'Está muerta. De un tiro. Me tiembla tanto la mano que no sé ni cómo he acertado.', 'Una menos. Una menos… ¿Cuántas quedan? No. No quiero saberlo.', 'Nunca había disparado a nada vivo. Nunca. Y ahora mírame.'],
+};
+let killQ = null;
+G.onKill = (by) => { G.fear = Math.max(G.fear, 0.9); if (!killQ) killQ = { by, t: 1.4, n: 0 }; killQ.n++; };
+function killTick(dt) { if (!killQ) return; killQ.t -= dt; if (killQ.t > 0 || G.selfie || G.enemies.hunting || !G.player.alive) { if (killQ.t < -40) killQ = null; return; }
+  const L = KILLED[killQ.by] || KILLED.tiro, key = 'kl_' + killQ.by, i = G.flags[key] || 0, many = killQ.n > 1; G.flags[key] = i + 1; killQ = null; scareCd = 9;
+  G.bark(many ? 'Más de una. Me he cargado a más de una de golpe. No… no me lo creo. Sigo vivo.' : L[i % L.length]); }
+function fearTick(dt) { killTick(dt); const P = G.player, W = G.world; scareCd -= dt; const floor = G.enemies.hunting ? 0.85 : 0.3; G.fear = Math.max(floor, G.fear - dt * 0.035);
   // recién caído: no para de hablar solo, aterrado
   if (!G.test && calmN < SCARED.caida.length) { calmT -= dt; if (calmT <= 0 && !G.selfie && !G.enemies.hunting) { calmT = 16 + calmN * 9; calmN++; G.scare(0.9, 'caida'); } }
   // cuerpos colgados: al verlos de cerca con luz por primera vez (o al toparse con uno a oscuras)
