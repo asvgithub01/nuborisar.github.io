@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 // Audio 100% procedural (WebAudio) + voz por síntesis del navegador
 export class AudioSys {
-  constructor() { this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
+  constructor() { this.loadLines(); this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
   init() {
     if (this.ctx) { this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -119,9 +119,14 @@ export class AudioSys {
       this.moanT -= dt; if (this.moanT <= 0) { this.moanT = 22 + Math.random() * 45; const a = Math.random() * 6.28; this.play(['moan', 'rumble', 'farclick', 'farscreech'][Math.random() * 4 | 0], { pos: { x: playerPos.x + Math.cos(a) * 30, y: playerPos.y, z: playerPos.z + Math.sin(a) * 30 }, vol: 0.9 }); }
     }
   }
+  /* frases grabadas de Dani (assets/voz, índice por texto); si una frase no tiene audio se usa la voz del navegador */
+  static key(t) { return t.replace(/\([^)]*\)/g, '').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]/g, ''); }
+  loadLines() { if (!this.linesP) this.linesP = fetch('assets/voz/index.json').then(r => r.json()).then(j => { this.lines = j; }).catch(() => { this.lines = {}; }); return this.linesP; }
   speak(text, { whisper = false, rate = 1.05, pitch = 1.0 } = {}) {
     return new Promise(res => {
-      const est = 900 + text.length * 62; let done = false; const fin = () => { if (!done) { done = true; res(); } };
+      const est = 900 + text.length * 62; let done = false; const fin = () => { if (!done) { done = true; if (this.curFin === fin) { this.curFin = null; this.cur = null; } res(); } };
+      const id = this.voiceOn && this.lines && this.lines[AudioSys.key(text)];
+      if (id) { const a = new Audio('assets/voz/' + id + '.mp3'); a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fin; a.play().catch(() => setTimeout(fin, est)); setTimeout(fin, est * 2.5 + 6000); return; }
       if (!this.voiceOn || !window.speechSynthesis) { setTimeout(fin, est); return; }
       try {
         const u = new SpeechSynthesisUtterance(text.replace(/[¡¿«»*]/g, '')); u.lang = 'es-ES'; u.rate = rate; u.pitch = pitch; u.volume = whisper ? 0.45 : 1;
@@ -131,7 +136,7 @@ export class AudioSys {
       } catch (e) { setTimeout(fin, est); }
     });
   }
-  hush() { try { speechSynthesis.cancel(); } catch (e) { } }
+  hush() { try { speechSynthesis.cancel(); } catch (e) { } if (this.cur) { try { this.cur.pause(); } catch (e) { } const f = this.curFin; if (f) f(); } }
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
