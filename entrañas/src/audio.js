@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 // Audio 100% procedural (WebAudio) + voz por síntesis del navegador
 export class AudioSys {
-  constructor() { this.loadLines(); this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
+  constructor() { this.loadLines(); this.voz = 'gaspar'; this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
   init() {
     if (this.ctx) { this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -125,8 +125,8 @@ export class AudioSys {
   speak(text, { whisper = false, rate = 1.05, pitch = 1.0 } = {}) {
     return new Promise(res => {
       const est = 900 + text.length * 62; let done = false; const fin = () => { if (!done) { done = true; if (this.curFin === fin) { this.curFin = null; this.cur = null; } res(); } };
-      const id = this.voiceOn && this.lines && this.lines[AudioSys.key(text)];
-      if (id) { const a = new Audio('assets/voz/' + id + '.mp3'); a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fin; a.play().catch(() => setTimeout(fin, est)); setTimeout(fin, est * 2.5 + 6000); return; }
+      const id = this.voiceOn && this.voz && this.lines && this.lines[AudioSys.key(text)];
+      if (id) { const a = new Audio('assets/voz/' + this.voz + '/' + id + '.mp3'); a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fin; a.play().catch(() => setTimeout(fin, est)); setTimeout(fin, est * 2.5 + 6000); return; }
       if (!this.voiceOn || !window.speechSynthesis) { setTimeout(fin, est); return; }
       try {
         const u = new SpeechSynthesisUtterance(text.replace(/[¡¿«»*]/g, '')); u.lang = 'es-ES'; u.rate = rate; u.pitch = pitch; u.volume = whisper ? 0.45 : 1;

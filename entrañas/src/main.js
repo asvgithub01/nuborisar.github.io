@@ -297,7 +297,11 @@ $('bres').onclick = () => pause(false); $('bquit').onclick = () => location.relo
 $('breload').onclick = () => { sessionStorage.setItem('edlt_autoload', '1'); location.reload(); };
 const ARMS = () => localStorage.getItem('edlt_arms') !== '0', armsTxt = () => { $('barms').textContent = ARMS() ? 'MODO: CON ARMAS' : 'MODO: SIGILO (HACHA Y TRAMPAS)'; }; armsTxt();
 $('barms').onclick = () => { localStorage.setItem('edlt_arms', ARMS() ? '0' : '1'); armsTxt(); };
-$('bvoice').onclick = () => { G.audio.voiceOn = !G.audio.voiceOn; $('bvoice').textContent = 'VOZ: ' + (G.audio.voiceOn ? 'ACTIVADA' : 'DESACTIVADA'); };
+/* voz de Dani: dos voces grabadas, la sintética del navegador o ninguna; se recuerda entre partidas */
+const VOCES = [['gaspar', 'GASPAR (GRAVE)'], ['alvaro', 'ÁLVARO (JOVEN)'], ['', 'SINTÉTICA'], ['off', 'DESACTIVADA']];
+function setVoz(v) { const k = Math.max(0, VOCES.findIndex((x) => x[0] === v)); G.audio.voiceOn = VOCES[k][0] !== 'off'; G.audio.voz = VOCES[k][0] === 'off' ? '' : VOCES[k][0]; G.vozSel = VOCES[k][0]; $('bvoice').textContent = 'VOZ: ' + VOCES[k][1]; try { localStorage.setItem('edt_voz', VOCES[k][0]); } catch (e) { } }
+$('bvoice').onclick = () => { const k = VOCES.findIndex((x) => x[0] === G.vozSel); setVoz(VOCES[(k + 1) % VOCES.length][0]); G.audio.hush(); if (G.audio.voiceOn) G.audio.speak('Respira. Respira, Dani, respira… no puedo respirar.', { whisper: true }); };
+{ let v = 'gaspar'; try { v = localStorage.getItem('edt_voz') ?? 'gaspar'; } catch (e) { } setVoz(v); }
 
 // ---------- bucle ----------
 const clock = new THREE.Clock(); let dust;
