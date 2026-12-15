@@ -7,7 +7,7 @@ export function initTouch(G, inp) {
   const root = document.createElement('div'); root.id = 'touch'; root.className = 'hide';
   root.innerHTML = `<div id="tstick"><i></i></div>
     <div id="ttop"><button data-k="Tab">MOCHILA</button><button data-k="Escape">PAUSA</button></div>
-    <div id="tleft"><button data-k="KeyF">LINTERNA</button><button data-k="KeyG">MECHERO</button><button data-k="KeyR">PILAS</button><button data-k="KeyQ">INFRARROJO</button><button data-k="KeyV">SELFIE</button></div>
+    <div id="tleft"><button data-k="KeyF">LINTERNA</button><button data-k="KeyG">MECHERO</button><button data-k="KeyX">ANTORCHA</button><button data-k="KeyR">PILAS</button><button data-k="KeyQ">INFRARROJO</button><button data-k="KeyV">SELFIE</button></div>
     <div id="tright"><button id="tweapon">ARMA</button><button data-k="KeyC" id="tcrouch">AGACHAR</button><button data-k="KeyE" id="tuse">USAR</button><button id="tatk">ATACAR</button></div>`;
   document.body.appendChild(root);
   const rot = document.createElement('div'); rot.id = 'trotate'; rot.textContent = 'Gira el móvil para jugar en horizontal'; document.body.appendChild(rot);

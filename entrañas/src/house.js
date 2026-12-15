@@ -15,8 +15,10 @@ export function buildHouse(W) {
     const alongZ = Math.abs(x1 - x0) < 0.01, len = alongZ ? Math.abs(z1 - z0) : Math.abs(x1 - x0), edge = mB;
     const geo = alongZ ? boxUV(T, y1 - y0, len) : boxUV(len, y1 - y0, T), mats = alongZ ? [mA, mB, edge, edge, edge, edge] : [edge, edge, edge, edge, mA, mB];
     box(geo, mats, X((x0 + x1) / 2), Y + (y0 + y1) / 2, Z((z0 + z1) / 2));
-    if (col && y0 < 1) alongZ ? W.addCol(X(x0) - T / 2, Z(z0), X(x0) + T / 2, Z(z1)) : W.addCol(X(x0), Z(z0) - T / 2, X(x1), Z(z0) + T / 2);
+    if (col && y0 < 1) alongZ ? W.addCol(X(x0) - T / 2, Z(z0), X(x0) + T / 2, Z(z1), { wall: true }) : W.addCol(X(x0), Z(z0) - T / 2, X(x1), Z(z0) + T / 2, { wall: true });
   };
+  /* franja de 1,3 m alrededor de la casa que ellos no pisan (menos el paso hacia la puerta): pegados a la pared, desde dentro se les veían las patas y la cabeza atravesándola */
+  W.apron = (x, z) => { const m = 1.3; if (x < H.x0 - m || x > H.x1 + m || z < H.z0 - m || z > H.z1 + m) return false; if (x > H.x0 - 0.05 && x < H.x1 + 0.05 && z > H.z0 - 0.05 && z < H.z1 + 0.05) return false; return !(x < H.x0 && z > Z(4.3) && z < Z(5.7)); };
   const wallDoorZ = (x, z0, z1, gaps, mA, mB) => { let c = z0; for (const [a, b] of gaps) { wall(x, c, x, a, mA, mB); wall(x, a, x, b, mA, mB, 2.1, WH, false); c = b; } wall(x, c, x, z1, mA, mB); };
   // suelos y techo
   box(boxUV(14, 0.2, 10), wood, X(7), Y - 0.1, Z(5)); box(boxUV(6, 0.2, 10), dconc, X(17), Y - 0.1, Z(5)); box(boxUV(20, 0.1, 10), plaster, X(10), Y + WH + 0.05, Z(5));
@@ -48,29 +50,27 @@ export function buildHouse(W) {
   W.frontDoor = door('d_front', 0, 4.35, true, -1); door('d_kitchen', 7, 1.85, false, -1); door('d_bed', 7, 6.85, false, -1);
 
   const P = (name, lx, lz, rot = 0, opt = {}) => W.place(name, X(lx), Z(lz), rot, { y: Y, ...opt });
+  const top = (o) => new THREE.Box3().setFromObject(o).max.y;   // altura del tablero de un mueble: lo que va encima se apoya ahí
   const frame = (id, note, lx, lz, rotY, w = 0.5, h = 0.38) => { const t = new THREE.CanvasTexture(photoCanvas(note)); t.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.03), new THREE.MeshStandardMaterial({ color: 0x2a1c10, roughness: 0.6 })); const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })); p.position.z = 0.017; f.add(b, p); f.position.set(X(lx), Y + 1.55, Z(lz)); f.rotation.y = rotY; f.rotation.z = (W.rng() - 0.5) * 0.08; g.add(f); W.addInter({ id, kind: 'note', note, pos: f.position.clone(), keep: true, r: 2.2 }); };
 
   // --- salón
-  P('Sofa_01', 3.4, 6.6, Math.PI); P('CoffeeTable_01', 3.4, 4.9, 0); P('ArmChair_01', 1.2, 3.2, 0.9); P('painted_wooden_cabinet', 3.4, 0.5, 0);
+  P('Sofa_01', 3.4, 6.6, Math.PI); const cty = top(P('CoffeeTable_01', 3.4, 4.9, 0)); P('ArmChair_01', 1.2, 3.2, 0.9); P('painted_wooden_cabinet', 3.4, 0.5, 0);
   const cab = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]); const tv = P('Television_01', 3.4, 0.5, 0, { y: cab.max.y, col: false }); W.tv = { obj: tv, on: false, pos: new THREE.Vector3(X(3.4), cab.max.y + 0.25, Z(0.9)) };
   W.tv.src = W.addSource(W.tv.pos, 0x9ab8ff, 5, false, 0.6); W.addInter({ id: 'tv', kind: 'tv', pos: W.tv.pos, r: 2.2 });
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.28), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.8, 2.2) })); scr.position.copy(W.tv.pos); scr.position.z = Z(0.5) + 0.2; scr.visible = false; g.add(scr); W.tv.screen = scr;
   P('vintage_grandfather_clock_01', 6.45, 9.5, Math.PI); W.clockPos = new THREE.Vector3(X(6.45), Y + 1.2, Z(9.5));
   frame('n_familia', 'familia', 6.88, 5, -Math.PI / 2, 0.6, 0.45); frame('n_recorte', 'recorte', 0.12, 8.6, Math.PI / 2, 0.42, 0.55);
-  addNote(W, 'n_compra', 'compra', X(3.3), Z(4.9), { y: Y + 0.46 }); addPickup(W, 'p_h_power', 'powerbank', 1, X(3.75), Z(5.0), { y: Y + 0.46 }); W.addLamp(X(0.9), Z(9.3), Y, 'l_living');
-  // --- luz eléctrica: bombillas colgadas en cada cuarto (dentro de la casa no hace falta la linterna)
-  { const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.5, 1.5) }), cm = new THREE.MeshStandardMaterial({ color: 0x15120e, roughness: 0.8 }); W.houseLights = [];
-    for (const [lx, lz] of [[3.5, 5], [10.3, 2.4], [10.3, 7.6], [17, 5]]) { const l = new THREE.PointLight(0xffdcae, 17, 11, 1.5); l.position.set(X(lx), Y + 2.05, Z(lz)); scene.add(l); W.houseLights.push(l);
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), bm); b.position.copy(l.position); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.5, 5), cm); c.position.set(X(lx), Y + 2.33, Z(lz)); scene.add(b, c); } }
+  addNote(W, 'n_compra', 'compra', X(3.3), Z(4.9), { y: cty }); addPickup(W, 'p_h_power', 'powerbank', 1, X(3.75), Z(5.0), { y: cty }); W.addLamp(X(2.95), Z(4.85), cty, 'l_living', true, 12);
+  // --- la luz de la casa son las lámparas de aceite, una por cuarto, encendidas sobre los muebles
   // escopeta del dormitorio, apoyada junto a la cama, y sus cinco cartuchos
   addPickup(W, 'p_escopeta', 'escopeta', 1, X(8.35), Z(7.5), { y: Y }); addPickup(W, 'p_cartuchos', 'cartuchos', 5, X(8.75), Z(7.2), { y: Y });
   // --- cocina
-  P('WoodenTable_01', 10.4, 2.5, 0); P('painted_wooden_chair_01', 10.4, 1.4, 0); P('painted_wooden_chair_01', 10.4, 3.6, Math.PI); P('painted_wooden_chair_01', 11.9, 2.6, -1.9, { rz: 0, col: false }); P('electric_stove', 13.3, 0.55, 0); P('Barrel_01', 7.6, 0.6, 0, { s: 0.8 });
-  const tb = new THREE.Box3().setFromObject(scene.children[scene.children.length - 6]); const ty = Math.min(tb.max.y, Y + 1.0);
+  const ty = top(P('WoodenTable_01', 10.4, 2.5, 0)); P('painted_wooden_chair_01', 10.4, 1.4, 0); P('painted_wooden_chair_01', 10.4, 3.6, Math.PI); P('painted_wooden_chair_01', 11.9, 2.6, -1.9, { rz: 0, col: false }); P('electric_stove', 13.3, 0.55, 0); P('Barrel_01', 7.6, 0.6, 0, { s: 0.8 });
+  W.addLamp(X(10.55), Z(2.2), ty, 'l_kitchen', true, 12);
   addNote(W, 'n_martha', 'martha', X(10.2), Z(2.4), { y: ty }); addPickup(W, 'p_k_pilas', 'pilas', 2, X(10.8), Z(2.7), { y: ty }); addPickup(W, 'p_k_cinta', 'cinta', 1, X(9.9), Z(2.75), { y: ty }); addPickup(W, 'p_k_latas', 'latas', 1, X(13.0), Z(1.6), { y: Y });
   // --- dormitorio
   P('GothicBed_01', 9.6, 8.6, Math.PI); P('ClassicNightstand_01', 11.6, 9.5, Math.PI); const ns = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]);
-  addPickup(W, 'p_despertador', 'despertador', 1, X(11.6), Z(9.5), { y: ns.max.y }); addPickup(W, 'p_b_tela', 'tela', 2, X(9.2), Z(6.2), { y: Y }); addPickup(W, 'p_b_venda', 'venda', 1, X(12.6), Z(9.4), { y: Y });
+  addPickup(W, 'p_despertador', 'despertador', 1, X(11.45), Z(9.42), { y: ns.max.y }); W.addLamp(X(11.76), Z(9.56), ns.max.y, 'l_bed', true, 12); addPickup(W, 'p_b_tela', 'tela', 2, X(9.2), Z(6.2), { y: Y }); addPickup(W, 'p_b_venda', 'venda', 1, X(12.6), Z(9.4), { y: Y });
   frame('n_dibujo', 'dibujo', 9.6, 5.12, 0, 0.45, 0.34); P('vintage_suitcase', 7.9, 9.3, 0.4, { col: false });
   // estantería-puerta secreta
   const shelf = spawn('wooden_bookshelf_worn', 1); { const b = new THREE.Box3().setFromObject(shelf), sz = b.getSize(new THREE.Vector3()); const s = Math.min(2.2 / sz.y, 1.7 / Math.max(sz.x, sz.z)) ; shelf.scale.setScalar(s * 1.05); shelf.rotation.y = -Math.PI / 2; const b2 = new THREE.Box3().setFromObject(shelf); shelf.position.set(X(14) - T / 2 - (b2.max.x) - 0.02, Y - b2.min.y, Z(7.5)); g.add(shelf); }
@@ -82,7 +82,7 @@ export function buildHouse(W) {
   P('vintage_microscope', 16.5, 9.4, 2.6, { y: dy, col: false }); addNote(W, 'n_lab1', 'lab1', X(17.2), Z(9.2), { y: dy }); addNote(W, 'n_labfoto', 'labfoto', X(17.75), Z(9.35), { y: dy, photo: 1 });
   P('steel_frame_shelves_01', 19.5, 6.2, -Math.PI / 2, { s: 0.1 }); P('steel_frame_shelves_01', 19.5, 8.2, -Math.PI / 2, { s: 0.1 }); P('old_military_crate', 15.25, 2.2, 0.1); const cr = new THREE.Box3().setFromObject(scene.children[scene.children.length - 1]);
   addPickup(W, 'p_cizalla', 'cizalla', 1, X(15.3), Z(2.2), { y: cr.max.y, rot: 0.6 }); addPickup(W, 'p_lab_balas', 'balas', 4, X(18.8), Z(6.0), { y: Y }); addPickup(W, 'p_lab_botiquin', 'botiquin', 1, X(18.9), Z(8.0), { y: Y }); addNote(W, 'n_lab2', 'lab2', X(15.2), Z(5.2), { y: Y });
-  P('old_gas_mask', 16.2, 9.2, 0.5, { y: dy, col: false }); W.addLamp(X(15.2), Z(9.4), Y, 'l_lab');
+  P('old_gas_mask', 16.2, 9.2, 0.5, { y: dy, col: false }); W.addLamp(X(16.85), Z(9.55), dy, 'l_lab', true, 12);
   const redPos = new THREE.Vector3(X(17), Y + 2.45, Z(5)); W.addSource(redPos, 0xff1808, 2.2, true, 0.5); const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.2, 0.1) })); bulb.position.copy(redPos); g.add(bulb);
   // celda del espécimen
   const bars = new THREE.Group(), bm = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5, metalness: 0.9 });

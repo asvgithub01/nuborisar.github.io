@@ -46,7 +46,7 @@ export function makePost(renderer, scene, camera) {
   return {
     composer, rp, bloom, u: fin.uniforms,
     setScene(s) { rp.scene = s; },
-    resize(w, h) { composer.setSize(w, h); },
+    resize(w, h) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); },
     render(dt) { fin.uniforms.uTime.value += dt; composer.render(dt); }
   };
 }

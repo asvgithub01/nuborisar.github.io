@@ -6,10 +6,12 @@ import { clamp } from './util.js';
 // Criatura. A cuatro patas usa el modelo escaneado (Meshy) con el esqueleto y las animaciones hechas en Blender
 // (galope, acecho, aullido, salto de ataque y dos posturas agachadas), sacadas con tools/quad-export.py.
 // Para escuchar se pone de pie con la animación «ponerse de pie» y se queda erguida balanceándose.
-const RAW = { pelvis: [0.10, 0.80, -0.28], chest: [-0.06, 0.86, -0.03], neck: [-0.2, 0.95, 0.33], eyeR: [-0.306, 1.036, 0.617], eyeL: [-0.204, 1.039, 0.619] };
-const YAW = 0.435, cy = Math.cos(YAW), sy = Math.sin(YAW), rot = ([x, y, z]) => [x * cy + z * sy, y, -x * sy + z * cy];
-const OX = (rot(RAW.pelvis)[0] + rot(RAW.chest)[0] + rot(RAW.neck)[0]) / 3, OZ = (rot(RAW.pelvis)[2] + rot(RAW.neck)[2]) / 2;
-const FEET_Z = -0.5;
+const RAW0 = { pelvis: [0.10, 0.80, -0.28], chest: [-0.06, 0.86, -0.03], neck: [-0.2, 0.95, 0.33], eyeR: [-0.306, 1.036, 0.617], eyeL: [-0.204, 1.039, 0.619] };
+// medidas de cada modelo: puntos del cuerpo tal como viene el escaneo, cuánto viene girado y dónde caen los pies traseros
+const kind = (RAW, YAW, FEET_Z) => { const cy = Math.cos(YAW), sy = Math.sin(YAW), rot = ([x, y, z]) => [x * cy + z * sy, y, -x * sy + z * cy]; return { RAW, YAW, FEET_Z, OX: (rot(RAW.pelvis)[0] + rot(RAW.chest)[0] + rot(RAW.neck)[0]) / 3, OZ: (rot(RAW.pelvis)[2] + rot(RAW.neck)[2]) / 2 }; };
+const KN = kind(RAW0, 0.435, -0.5);
+/* los Primeros (infectados de 1831) (modelo y animaciones propios, sacados con tools/quad-malla.py y tools/quad-export.py) */
+const KV = kind({ pelvis: [-0.039, 1.086, -0.461], chest: [0.082, 1.175, -0.044], neck: [0.141, 1.172, 0.263], eyeR: [0.19, 1.19, 0.7], eyeL: [0.26, 1.19, 0.7] }, -0.244, -0.56);
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 // posturas de espera (quieta, escuchando) y de muerte: C.iv y C.dv eligen cuál
@@ -17,15 +19,18 @@ export const IDLE = [{ up: 1 }, { up: 0 }, { up: 0, cr: 1 }, { up: 0.5 }, { up: 
 export const DEAD = [{ curl: 1, roll: 0.3, pitch: 0.1, y: -0.03 }, { roll: 1.5, y: 0.14, h: 0.75 }, { curl: 1, roll: 1.5, y: 0.2, h: 0.6 }, { curl: 1, roll: 3.14, y: 0.95, h: 0 }, { cr: 1, roll: 0.12, pitch: 0.16, y: -0.3 }, { curl: 0.55, roll: 1.25, y: 0.12, h: 0.7 }];
 /* cadáver: modelo aparte (tumbado), sacado con tools/muerto-export.py; sustituye a la criatura cuando termina de caer */
 export const CORPSE = { yaw: Math.PI / 2, s: 1.3, y: -0.01 };
-let deadShared;
-function corpse() {
-  if (!deadShared) { const { pos, uv, idx, n } = parseMesh(A.quad.dead.buf), T = A.quad.dead, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    deadShared = { geo, mat: new THREE.MeshStandardMaterial({ map: T.d, normalMap: T.n, roughnessMap: T.r, roughness: 1, metalness: 0, color: 0xc6b2aa, emissive: 0x070605 }) }; }
+/* los Primeros (infectados de 1831) (primeros infectados): su modelo ya es más grande; tienen su propio cadáver */
+export const OLD = { s: 1, corpse: { yaw: Math.PI / 2, s: 1.15, y: -0.01 } };
+const deadSh = {};
+function corpse(old) {
+  const dk = old ? 'dead2' : 'dead'; let deadShared = deadSh[dk];
+  if (!deadShared) { const { pos, uv, idx, n } = parseMesh(A.quad[dk].buf), T = A.quad[dk], geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    deadShared = deadSh[dk] = { geo, mat: new THREE.MeshStandardMaterial({ map: T.d, normalMap: T.n, roughnessMap: T.r, roughness: 1, metalness: 0, color: old ? 0xd8d0cc : 0xc6b2aa, emissive: 0x070605 }) }; }
   const m = new THREE.Mesh(deadShared.geo, deadShared.mat); m.castShadow = true; m.receiveShadow = true; return m;
 }
-let shared;
-function build() {
-  if (shared) return shared; const { pos, uv, idx, n } = parseMesh(A.quad.buf), tex = A.quad.tex, R = A.quad.rig, NB = R.bones.length, an = new Float32Array(A.quad.anim), sk = new Uint8Array(A.quad.skin);
+const sharedK = {};
+function build(old) {
+  const sk0 = old ? 'v' : 'n'; if (sharedK[sk0]) return sharedK[sk0]; const SRC = old ? A.quad.viejo : A.quad; const { pos, uv, idx, n } = parseMesh(SRC.buf), tex = SRC.tex, R = SRC.rig, NB = R.bones.length, an = new Float32Array(SRC.anim.slice(0)), sk = new Uint8Array(SRC.skin);
   // de ejes de Blender (z arriba) a los del juego (y arriba)
   const conv = (a) => { for (let i = 0; i < a.length; i += 7) { let y = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = -y; y = a[i + 4]; a[i + 4] = a[i + 5]; a[i + 5] = -y; } };
   const rest = Float32Array.from(R.rest); conv(rest); conv(an); rest[1] += R.off;
@@ -38,18 +43,19 @@ function build() {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.MeshStandardMaterial({ map: tex.d, normalMap: tex.n, roughnessMap: tex.r, roughness: 1, metalness: 0, color: 0xb8b8b8, emissive: 0x070605, side: THREE.DoubleSide });
-  return shared = { geo, mat, rest, an, CL, NB, bones: R.bones, eyeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.15, 0.05) }) };
+  return sharedK[sk0] = { geo, mat, rest, an, CL, NB, bones: R.bones, eyeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.15, 0.05) }) };
 }
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), AXX = new THREE.Vector3(1, 0, 0), AXY = new THREE.Vector3(0, 1, 0), AXZ = new THREE.Vector3(0, 0, 1);
 
-export function makeCreature() {
-  const S = build(), NB = S.NB, mesh = new THREE.SkinnedMesh(S.geo, S.mat); mesh.castShadow = true; mesh.frustumCulled = false;
+export function makeCreature(old = false) {
+  const S = build(old), NB = S.NB, { RAW, YAW, FEET_Z, OX, OZ } = old ? KV : KN;
+  const mesh = new THREE.SkinnedMesh(S.geo, S.mat); mesh.castShadow = true; mesh.frustumCulled = false;
   const bones = S.bones.map((b, i) => { const o = new THREE.Bone(); o.name = b.n; o.position.fromArray(S.rest, i * 7); o.quaternion.fromArray(S.rest, i * 7 + 3); return o; });
   S.bones.forEach((b, i) => { if (b.p >= 0) bones[b.p].add(bones[i]); }); mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
   const BN = Object.fromEntries(S.bones.map((b, i) => [b.n, i]));
   // g (la criatura) > piv (se alza y vuelca sobre las patas traseras) > inner (endereza el escaneo, que viene girado) > malla
-  const g = new THREE.Group(), piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(0, 0.04, FEET_Z); inner.position.set(-OX, -0.04, -OZ - FEET_Z); inner.rotation.y = YAW; inner.add(mesh); piv.add(inner); g.add(piv);
+  const g = new THREE.Group(), piv = new THREE.Group(), inner = new THREE.Group(); piv.position.set(0, 0.04, FEET_Z); inner.position.set(-OX, -0.04, -OZ - FEET_Z); inner.rotation.y = YAW; inner.add(mesh); piv.add(inner); g.add(piv); if (old) g.scale.setScalar(OLD.s);
   // ojos (solo visibles en infrarrojo), anclados a la cabeza
   const eyes = [], head = bones[BN.Cabeza]; for (const k of ['eyeL', 'eyeR']) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), S.eyeMat); e.position.fromArray(RAW[k]); head.worldToLocal(e.position); head.add(e); e.visible = false; eyes.push(e); }
   const C = { g, mesh, bones, eyes, anim: 'idle', up: 1, u: 1, speed: 0, ph: Math.random() * 6.28, hunch: 0.5, lunge: 0, tilt: 0, reach: 0, look: 0, squat: 0, sq: 0, mouth: 0, die: 0, dd: 0, one: null, root: 0, pw: Math.random() * 200, pg: Math.random() * 20, iv: 0, dv: 4, iw: 0 };
@@ -88,7 +94,7 @@ export function makeCreature() {
     }
   };
   const tick0 = C.tick; C.tick = (dt, time) => { tick0(dt, time);
-    const gone = C.die && C.dd > 0.86; if (gone && !C.corpse) { const m = C.corpse = corpse(); m.rotation.y = CORPSE.yaw + (C.side || 1) * 0.35; m.scale.setScalar(CORPSE.s); m.position.y = CORPSE.y; g.add(m); }
+    const gone = C.die && C.dd > 0.86; if (gone && !C.corpse) { const K = old ? OLD.corpse : CORPSE, m = C.corpse = corpse(old); m.rotation.y = K.yaw + (C.side || 1) * 0.35; m.scale.setScalar(K.s / g.scale.x); m.position.y = K.y; g.add(m); }
     if (C.corpse) C.corpse.visible = !!gone; mesh.visible = !gone; };
   C.showEyes = () => eyes.forEach((e) => e.visible = false);   // ojos rojos quitados: no caían en su sitio sobre el modelo
   return C;

@@ -25,7 +25,9 @@ const TA = new THREE.Vector3(-0.7, -0.44, 0).normalize(), AXY = new THREE.Vector
 
 // en la cueva casi no les llega luz (el foco de la linterna nace por delante): llevan un brillo propio que el jugador sube o baja con la luz que tenga
 const MATS = []; export const setGlow = (k) => { for (const m of MATS) m.emissiveIntensity = k; };
-const lit = (m) => { m.emissive = m.map ? new THREE.Color(1, 1, 1) : m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = 0.06; MATS.push(m); return m; };
+// y un tope a la luz directa: con la llama de la antorcha (o el mechero) a un palmo, la mano y el arma se quemaban en blanco
+export const capLight = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float mx = max(reflectedLight.directDiffuse.r, max(reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b)); if (mx > 0.75) reflectedLight.directDiffuse *= 0.75 / mx; float ms = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)); if (ms > 0.5) reflectedLight.directSpecular *= 0.5 / ms; }'); };
+const lit = (m) => { m.emissive = m.map ? new THREE.Color(1, 1, 1) : m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = 0.06; m.onBeforeCompile = capLight; MATS.push(m); return m; };
 export const glowOn = (o) => { o.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) m.material = lit(m.material.clone()); }); return o; };
 let shared;
 function build() {
@@ -73,8 +75,8 @@ export function makeHand(mirror = false) {
 const J_T = new THREE.Vector3(J.t2[0] - J.t1[0], J.t2[1] - J.t1[1], J.t2[2] - J.t1[2]).normalize();
 
 // malla suelta de assets/fps (hacha, linterna) con su material
-export function fpsMesh(name) { const { pos, uv, idx, n } = parseMesh(A.fps[name]), t = A.fps[name + 'Tex'], geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-  return new THREE.Mesh(geo, lit(new THREE.MeshStandardMaterial({ map: t.d, normalMap: t.n, roughnessMap: t.r, roughness: 1, metalness: 0.2 }))); }
+export function fpsMesh(name, world) { const { pos, uv, idx, n } = parseMesh(A.fps[name]), t = A.fps[name + 'Tex'], geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ map: t.d, normalMap: t.n, roughnessMap: t.r, roughness: 1, metalness: 0.2 }); return new THREE.Mesh(geo, world ? m : lit(m)); }   // world: copia para dejar en el suelo, sin el brillo propio de lo que llevas en la mano
 
 // Bengala (modelo del usuario): cuerpo, punta y frente de la punta, las tres piezas con la misma textura. Va a lo largo de z con la punta en -z (z = -0.197).
 // Encendida, la punta brilla en rojo.

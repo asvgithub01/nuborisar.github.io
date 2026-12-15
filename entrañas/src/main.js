@@ -9,15 +9,19 @@ import { makeEnemies } from './enemies.js';
 import { makeGore } from './gore.js';
 import { makeInventory, ITEMS } from './items.js';
 import { setupCutscenes } from './cutscenes.js';
+import { setupTwist } from './giro.js';
+import { setupWater } from './agua.js';
 import { getNote, VARIANTS, photoCanvas } from './story.js';
 import { clamp, wait } from './util.js';
+import { setupScore } from './puntos.js';
+import { setupCredits } from './creditos.js';
 
 const $ = (id) => document.getElementById(id);
 const G = window.G = { state: 'load', flags: {}, traps: [], decoys: [], updaters: new Set(), notesRead: [], taken: new Set(), vlogs: 0, variant: 'linaje', selfie: false, selfieNV: false, time: 0, objective: '' };
 const inp = { keys: {}, mx: 0, my: 0, jx: 0, jz: 0 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   /* la mitad de lecturas por píxel que PCFSoft; la suavidad la da shadow.radius */ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000); scene.fog = new THREE.FogExp2(0x020303, 0.045); scene.add(new THREE.AmbientLight(0x8090a8, 0.035));
 const camera = G.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.06, 300); scene.add(camera);
 G.renderer = renderer; G.audio = new AudioSys(); G.post = makePost(renderer, scene, camera);
@@ -29,12 +33,12 @@ G.setObjective = (t) => { if (G.objective === t) return; G.objective = t; $('obj
 G.lock = () => { if (!G.touch && G.state === 'play' && !G.inv.isOpen) $('c').requestPointerLock?.()?.catch?.(() => { }); };
 G.flash = () => { G.player.pt.intensity = 30; };
 // explosión de dinamita: mata lo que haya a 6 m, te hiere si estás cerca y lo oye toda la cueva
-const boomL = new THREE.PointLight(0xffb060, 0, 45, 1.3); boomL.position.set(0, -60, 0); scene.add(boomL); let boomT = 0;
+const boomL = new THREE.PointLight(0xffb060, 0, 45, 1.3); boomL.position.set(0, -60, 0); scene.add(boomL); let boomT = 0; G.fxLight = boomL;   /* la usa también la sirena del sheriff (G.fxBusy): así no hay que añadir luces */
 G.explode = (pos) => { const P = G.player, A = G.audio; A.play('crack', { pos }); A.play('shotgun', { pos, vol: 1.6 }); A.play('rumble'); boomL.position.set(pos.x, pos.y + 0.9, pos.z); boomT = 0.6;
   for (const e of [...G.enemies.list]) if (Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 6) G.enemies.damage(e, 500, { shot: true, push: 2, by: 'bomba' });
   const dp = Math.hypot(P.pos.x - pos.x, P.pos.z - pos.z); if (dp < 6) P.hurt(85 * (1 - dp / 6)); P.shake = Math.max(P.shake, clamp(1.4 - dp / 14, 0, 1)); G.noise(pos, 140, true); };
 let heardT = 0; G.onHeard = () => { heardT = 2.2; };
-G.onBite = () => { if (G.variant === 'floracion' && G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
+G.onBite = () => { if (G.player.bites === 3) setTimeout(() => { G.audio.play('cough'); G.bark('(tos) …¿Por qué brilla lo que acabo de toser?'); }, 4000); };
 G.noise = (pos, r, byPlayer) => { if (byPlayer) G.player.noise = Math.max(G.player.noise, r); if (G.state === 'play') { G.enemies.hear(pos, r, byPlayer); if (byPlayer && r >= 20 && (G.flags.vlog_camp || G.test) && !G.selfie) G.enemies.summon(pos, r); } };
 
 // ---------- notas ----------
@@ -88,7 +92,10 @@ function interact(it) {
   const W = G.world, A = G.audio, P = G.player, inv = G.inv;
   switch (it.kind) {
     case 'trap': { const t = it.trap; if (it.end < 0) { const id = t.type === 'estacas' ? 'trampa_estacas' : t.type === 'dinamita' ? 'trampa_dinamita' : 'trampa_latas'; t.dead = true; t.off(); scene.remove(t.obj); G.traps = G.traps.filter(q => q !== t); inv.add(id, 1); A.play('pickup'); P.emit(2.5); G.toast('+ ' + ITEMS[id].n); } else { G.carry = { t, end: it.end }; for (const i of t.inters) i.on = false; A.play('pickup'); G.toast('Llévalo adonde quieras y pulsa E para clavarlo'); } break; }
-    case 'pickup': inv.add(it.item, it.n); it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); G.toast(`+ ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`);
+    case 'pickup':
+      if (it.id === 'p_pistola') { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('clack', { pos: it.pos }); P.emit(4); G.toast('Revólver oxidado: no sirve'); G.bark('Oxidado y roto. Esto no dispara ni de broma.'); break; }   /* el del agente muerto: lo coge y lo tira */
+      if (it.id === 'p_sh_linterna') { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); P.batt = 100; inv.add('pilas', 2); G.flags.shLight = true; G.toast('+ Linterna del sheriff (pilas nuevas ×2)'); break; }
+      inv.add(it.item, it.n); it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); A.play('pickup'); P.emit(2.5); G.toast(`+ ${ITEMS[it.item].n}${it.n > 1 ? ' ×' + it.n : ''}`);
       if (it.item === 'hacha') { P.weapon = 'hacha'; G.toast('[1] empuñar / guardar · CLIC golpear'); }
       if (it.item === 'cizalla') specimenBreak(); if (it.item === 'fusible') { G.noise(P.pos, 26, true); A.play('locked'); G.bark('Lo tengo. …Eso ha sonado demasiado.'); G.setObjective('Lleva el fusible al montacargas de la mina'); }
       if (it.item === 'llave') { if (G.flags.zone_z_house) { G.setObjective('Vuelve a la casa y abre la puerta'); if (!G.flags.knowKey) G.bark('Una llave. Apuesto lo que sea a que es de la casa.'); } else { G.setObjective('Averigua qué abre la llave'); if (!G.flags.knowKey) G.bark('Una llave. ¿Qué puerta va a haber aquí abajo?'); } } if (it.item === 'piedra' && !G.flags.tRock) { G.flags.tRock = true; G.toast('[4] empuñar piedra · CLIC lanzar: van al ruido'); } break;
@@ -99,7 +106,7 @@ function interact(it) {
     case 'tv': W.tv.on = !W.tv.on; W.tv.src.on = W.tv.on; W.tv.screen.visible = W.tv.on; A.play('flick'); if (W.tv.on) { W.tv.stop = A.loop('static', W.tv.pos, 0.35); G.bark('Si esto suena, vendrán aquí. Y no a por mí.'); } else W.tv.stop?.(); break;
     case 'secret': if (W.secret.open) return; if (!G.flags.knowShelf) { A.play('locked', { pos: it.pos }); P.emit(3); G.bark('Libros viejos y polvo. Pesa una barbaridad; no pienso moverla sin un motivo.'); return; } W.secret.open = true; W.setCol(W.secret.col, false); it.on = false; A.play('door', { pos: it.pos }); A.play('rumble', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 12, true); G.bark('Detrás de los libros…'); G.enemies.spawn('specimen', W.cell.spawn.x, W.cell.spawn.z, { sleep: true, rot: 3 }); break;
     case 'gate': if (!inv.has('cizalla')) { A.play('locked', { pos: it.pos }); P.emit(8); G.bark('Una cadena gruesa. Necesito algo para cortarla.'); if (!G.flags.readLab) G.setObjective('La verja de la mina está encadenada. La casa esconde algo.'); return; } openGate(); A.play('trap', { pos: it.pos }); A.play('door', { pos: it.pos }); G.noise(it.pos, 16, true); G.setObjective('Atraviesa la mina hasta el montacargas'); break;
-    case 'fusebox': if (G.flags.fuse) return; if (!inv.has('fusible')) { A.play('dry'); G.bark('Falta el fusible principal.'); G.setObjective('Falta el fusible. Alguien lo escondió en la galería sur, más allá del nido.'); return; } inv.take('fusible'); setFuse(); A.play('flick'); A.play('elevator', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 18, true); G.setObjective('Sube al montacargas'); break;
+    case 'fusebox': if (G.flags.fuse) return; if (!inv.has('fusible')) { A.play('dry'); G.bark('Falta el fusible principal.'); G.setObjective('Falta el fusible. Alguien se lo llevó a lo más hondo, a la última sala de las Profundidades.'); return; } inv.take('fusible'); setFuse(); A.play('flick'); A.play('elevator', { pos: it.pos, vol: 0.4 }); G.noise(it.pos, 18, true); G.setObjective('Sube al montacargas'); break;
     case 'elevator': if (!G.flags.fuse) { G.bark('No tiene corriente. La caja de fusibles está ahí al lado.'); return; }
       G.choice('El montacargas zumba. Arriba hay cobertura. Abajo, todo lo que has visto.', [{ label: 'SUBIR Y PUBLICARLO TODO', fn: () => G.escape('publicar') }, ...(inv.has('dinamita') ? [{ label: 'SUBIR Y VOLAR EL POZO', fn: () => G.escape('sellar') }] : []), { label: 'TODAVÍA NO' }]); break;
   }
@@ -107,7 +114,8 @@ function interact(it) {
 function openGate() { const W = G.world; G.flags.gate = true; W.setCol(W.gateCol, false); W.gate.rotation.y += 1.35; W.gate.position.z -= 2.6; W.gate.position.x += 1.2; W.inter.find(i => i.id === 'gate').on = false; }
 function setFuse() { G.flags.fuse = true; G.world.fuseLight.material.color.setRGB(0.2, 3, 0.4); }
 function breakCell() { const W = G.world; G.flags.cell = true; W.cell.cols.forEach(c => W.setCol(c, false)); W.cell.bars.rotation.x = 0.0; W.cell.bars.visible = false; }
-function specimenBreak() { const W = G.world, e = G.enemies.list.find(e => e.id === 'specimen'); if (G.flags.cell) return; setTimeout(() => { if (G.state === 'ending') return; breakCell(); G.audio.play('bang', { pos: W.cell.spawn }); G.audio.play('trap', { pos: W.cell.spawn }); G.audio.play('sting', { vol: 0.7 }); G.player.shake = 0.8; if (e && e.state !== 'dead') { e.C.g.position.y = W.floorY(e.pos.x, e.pos.z); G.enemies.hunt(e, G.player.pos); } G.bark('¡La celda!'); }, 1400); }
+function specimenBreak(ms = 1400) { const W = G.world, e = G.enemies.list.find(e => e.id === 'specimen'); if (G.flags.cell) return; setTimeout(() => { if (G.state === 'ending') return; breakCell(); G.audio.play('bang', { pos: W.cell.spawn }); G.audio.play('trap', { pos: W.cell.spawn }); G.audio.play('sting', { vol: 0.7 }); G.player.shake = 0.8; if (e && e.state !== 'dead') { e.C.g.position.y = W.floorY(e.pos.x, e.pos.z); G.enemies.hunt(e, G.player.pos); } G.bark('¡La celda!'); }, ms); }
+G.specimenBreak = specimenBreak;
 function clockEvent() { G.flags.clock = true; const W = G.world; let n = 0; const ring = () => { if (n++ >= 4 || G.state === 'ending') return; G.audio.play('chime', { pos: W.clockPos, vol: 1 }); G.noise(W.clockPos, 34, false); setTimeout(ring, 1700); }; setTimeout(ring, 900); setTimeout(() => G.bark('¡El reloj! Calla, calla, calla… Cierra la puerta. Cierra la puerta.'), 2400); G.setObjective('Registra la casa. No hagas ruido.'); }
 
 // ---------- zonas / eventos ----------
@@ -119,7 +127,8 @@ function onZone(id) {
     case 'z_fork': spawnFirst(); A.play('farclick', { pos: N.G, vol: 1 }); G.bark('Chasquidos. Como… como un sónar.'); G.setObjective('Encuentra una salida'); break;
     case 'z_water': G.bark('Agua. Esto va a sonar una barbaridad.'); break;
     case 'z_nest': A.play('tension'); G.bark('Huesos. No pises los huesos. Y esos… esos están dormidos.'); G.queueVlog('nest', 6); break;
-    case 'z_g': A.play('rockfall', { pos: { x: N.D.x, y: P.pos.y, z: N.D.z }, vol: 1 }); P.shake = 0.7; G.noise(N.D, 30, false); G.bark('¡Joder! …Un desprendimiento. Eso lo ha oído todo el mundo.'); G.queueVlog('rock', 7); break;
+    case 'z_g': { const dx = N.A.x - P.pos.x, dz = N.A.z - P.pos.z, dl = Math.hypot(dx, dz) || 1; A.play('rockfall', { pos: { x: P.pos.x + dx / dl * 16, y: P.pos.y, z: P.pos.z + dz / dl * 16 }, vol: 1 }); }   /* el derrumbe es en el agujero por el que cayó: se oye venir de allí */
+      P.shake = 0.7; G.noise(N.D, 30, false); if (G.twist) G.twist.collapse(); G.bark('¡Joder! …Un derrumbe. Viene de donde caí. Eso lo ha oído todo el mundo.'); G.queueVlog('rock', 7); break;
     case 'z_house': A.play('tension'); A.play('moan', { vol: 0.8 }); { const k = G.inv.has('llave'); G.bark(k ? (f.knowKey ? 'No. No puede ser. Es verdad. La casa del informe… existe. Y yo tengo la llave.' : 'No. No puede ser. ¿Una casa? La llave… la llave tiene que ser de ahí.') : f.knowKey ? 'No. No puede ser. La casa del forestal. Existe. Y me he dejado la llave atrás.' : 'No. No puede ser. Eso es… ¿una casa?'); G.setObjective(k ? 'Abre la casa con la llave' : 'Entra en la casa'); } break;
     case 'z_living': G.queueVlog('house', 9); break;
     case 'z_lab': A.play('tension'); G.bark('Un laboratorio. Detrás de la pared, todo este tiempo.'); break;
@@ -141,10 +150,13 @@ function spawnDeep() {
   put('d5', N.S6, 0.6, { sleep: true, rot: 1 }); put('d6', N.S6, 2.7, { sleep: true, rot: 4 }); put('d7', N.S6, 4.8, { sleep: true, rot: 2.4 }, 3); put('d8', N.S7, 2, { mode: 'circle', r: 3 });
   const spot = (n, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z); if (h > 2.6 && h < 5.5 && W.dist(x, z) > 1.2) return [x, z]; } return null; };
   [['d9', N.S1, 1], ['d10', N.S5, 2], ['d11', N.S8, 4]].forEach(([id, n, a]) => { const p = spot(n, a); if (p) E.spawn(id, p[0], p[1], { hide: 'techo' }); });
+  if ((G.flags.diff | 0) >= 2) { put('d20', N.S3, 0.5, { mode: 'circle', r: 3 }, 3); put('d21', N.S5, 4, { mode: 'still' }); put('d22', N.S7, 5, { mode: 'still' }, 3); }
+  /* los Primeros (infectados de 1831): dos en lo más hondo */
+  put('d30', N.S4, 5.2, { old: true, mode: 'circle', r: 4 }, 4); put('d31', N.S8, 1, { old: true, mode: 'still' }, 3);
   for (const e of E.list) if (/^d\d/.test(e.id) && (G.deadIds || []).includes(e.id)) E.kill(e);
   for (const it of W.inter) if (it.on && (G.taken.has(it.id) || (G.flags.noArms && it.kind === 'pickup' && ['balas', 'cartuchos'].includes(it.item)))) { it.on = false; if (it.obj) scene.remove(it.obj); }
 }
-function spawnAll() {
+function spawnAll(diff = 0) {
   G.gore.clear(); G.flags.gore = G.flags.gore || 0; G.player.bloody();
   const E = G.enemies, N = G.world.N, H = G.world.HOUSE;
   E.spawn('e2', N.E.x + 3, N.E.z - 4, { mode: 'still' });
@@ -152,12 +164,16 @@ function spawnAll() {
   E.spawn('e6', H.x0 + 10, H.z1 + 7, { mode: 'circle', r: 4 });
   E.spawn('e7', N.EH.x, N.EH.z, { mode: 'still' });
   E.spawn('e8', N.K.x - 3, N.K.z - 2, { mode: 'circle', r: 3 });
+  { const p = [[4, 2], [-4, 2], [3, -4], [-3, -4], [0, 5]].map(([a, b]) => [N.I.x + a, N.I.z + b]).find(([x, z]) => G.world.navOk(x, z)) || [N.I.x, N.I.z]; E.spawn('v1', p[0], p[1], { old: true, mode: 'circle', r: 3 }); }   /* uno de 1831 en la cueva de arriba */
   // escondidos: busca cerca de cada sitio un punto con techo a mano (para colgarse) o pegado a la pared (para agazaparse)
   const W = G.world, spot = (n, techo, a0) => { for (let r = 1.5; r < 7; r += 0.75) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (!W.navOk(x, z) || W.inHouse(x, z)) continue; const h = W.ceilY(x, z) - W.floorY(x, z), d = W.dist(x, z); if (techo ? h > 2.6 && h < 5.5 && d > 1.2 : d > 0.85 && d < 1.5) return [x, z]; } return null; };
+  // difícil y muy difícil: más criaturas repartidas por la cueva
+  if (diff >= 2) { const at = (n, a0, r0 = 2.5) => { for (let r = r0; r < 9; r += 0.7) for (let k = 0; k < 10; k++) { const a = a0 + k * 0.63, x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r; if (W.navOk(x, z) && !W.inHouse(x, z) && W.dist(x, z) > 1.4) return [x, z]; } return [n.x, n.z]; };
+    [['x1', N.E, 4, { mode: 'circle', r: 3 }], ['x2', N.H, 1, { mode: 'still' }], ['x3', N.J, 2.5, { mode: 'circle', r: 3 }], ['x4', N.I, 5, { mode: 'still' }], ['x5', N.E2, 3, { mode: 'circle', r: 3 }], ['x6', N.F, 1, { sleep: true, rot: 2 }]].forEach(([id, n, a, o]) => { const [x, z] = at(n, a); E.spawn(id, x, z, o); }); }
   if (W.deepReady) spawnDeep(); else W.onDeep = spawnDeep;
   [['h1', N.DE, 1, 0.5], ['h2', N.FH, 1, 2], ['h3', N.J, 1, 4], ['h4', N.H, 1, 3.3], ['h5', N.E2, 1, 1], ['h6', N.DF, 0, 0], ['h7', N.I, 0, 2.5], ['h9', N.F2, 0, 1.2]].forEach(([id, n, techo, a]) => { const p = spot(n, techo, a); if (p) E.spawn(id, p[0], p[1], { hide: techo ? 'techo' : 'suelo' }); });
 }
-G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
+G.afterVlog = (id) => { G.toast('Vlog guardado en el móvil'); if (id === 'sheriff') { for (const t of ['(respira fuerte) Uff…', 'Fuuah, me va a explotar el corazón. Pensaba que no lo contaba. Estoy puto alucinando, joder. Perdón, mamá, por las palabrotas.', 'Un sheriff que viene a rescatarme, trata de deshacerse de mí y acaba devorado en directo… Esto son veinte millones de visitas. ¡Seré rico!', 'Si salgo. Primero hay que salir, Dani.']) G.say(t, { whisper: true });   /* con G.say y no G.bark: son cuatro seguidas y ninguna puede perderse */ } if (id === 'camp') { spawnFirst(); G.audio.play('farscreech', { pos: G.world.N.D }); G.setObjective('Encuentra una salida'); } if (G.vlogs === 5) G.bark('Con esto no podrán decir que es un montaje.'); };
 // ---------- miedo de Dani: de 0 a 1. Nunca baja de un mínimo dentro de la cueva, sube de golpe con los sustos y con lo que ve, y tarda en bajar.
 // Mueve el pulso, el temblor de la vista y lo que dice.
 const SCARED = { caida: ['No, no, no, no. Esto no puede estar pasando.', 'Respira. Respira, Dani, respira… no puedo respirar.', 'Nadie sabe que estoy aquí. Nadie. Joder, joder, joder.', 'Me tiemblan las manos. No me paran de temblar las manos.', 'Quiero salir de aquí. Por favor. Quiero salir de aquí.'],
@@ -200,7 +216,7 @@ function fearTick(dt) { killTick(dt); buildTick(); const P = G.player, W = G.wor
   // cuerpos colgados: al verlos de cerca con luz por primera vez (o al toparse con uno a oscuras)
   const d = P.dir(), dl = Math.hypot(d.x, d.z) || 1; for (const b of W.bodies || []) { if (!b.u) continue; const dx = b.x - P.pos.x, dz = b.z - P.pos.z, l = Math.hypot(dx, dz); if (l > 20) continue;
     const cs = (dx * d.x + dz * d.z) / ((l || 1) * dl), k = Math.max(0, l - 1) / (l || 1), flare = (P.flares || []).some((f) => Math.hypot(f.m.position.x - b.x, f.m.position.z - b.z) < 8);
-    const lit = (P.flashOn && l < 16 && cs > 0.72) || (P.lighterOn && l < 5.5) || (P.nv && l < 14) || (flare && l < 18);
+    const lit = (P.flashOn && l < 16 && cs > 0.72) || (P.lighterOn && l < 5.5) || (P.torchOn && l < 11) || (P.nv && l < 14) || (flare && l < 18);
     const see = (lit && cs > 0.55 && W.navLine(P.pos.x, P.pos.z, P.pos.x + dx * k, P.pos.z + dz * k)) || l < 1.3; if (!see) continue; G.fear = Math.max(G.fear, 1 - l * 0.03);
     if (!seenBody.has(b) && !G.selfie && !G.enemies.hunting) { seenBody.add(b); G.audio.play('sting', { vol: 0.55 }); P.shake = Math.max(P.shake, 0.5); G.scare(1, 'colgado', true); } } }
 // cola de selfies automáticos: Dani saca el móvil cuando no hay nada cazándole
@@ -214,13 +230,13 @@ G.camp = async () => {
   G.state = 'cut'; P.frozen = true; G.audio.play('zip'); await G.fade(1, 1.2); G.audio.play('zip'); await wait(1300); P.health = Math.min(100, P.health + 30); P.stamina = 1; save(); await G.fade(0, 1.5); P.frozen = false; G.state = 'play'; G.toast('Has descansado. Partida guardada.'); G.lock();
 };
 function save() {
-  const P = G.player, W = G.world; if (G.test) return;
+  const P = G.player, W = G.world; if (G.test) return; G.stat('guardados');
   const s = { v: 1, variant: G.variant, pos: [P.pos.x, P.pos.z], yaw: P.yaw, health: P.health, batt: P.batt, phone: P.phone, weapon: P.weapon, bites: P.bites, upg: P.upg, inv: G.inv.items, flags: G.flags, taken: [...G.taken], notes: G.notesRead, vlogs: G.vlogs, objective: G.objective,
     dead: G.enemies.list.filter(e => e.state === 'dead').map(e => e.id), doors: W.doors.filter(d => d.id).map(d => [d.id, d.open, d.locked]), lamps: W.lamps.filter(l => l.lit).map(l => l.id), secret: W.secret.open, traps: G.traps.map(t => [t.type, t.pos.x, t.pos.y, t.pos.z, ...(t.a ? [t.a.x, t.a.z, t.b.x, t.b.z] : [null, null, null, null, t.yaw])]) };
   localStorage.setItem('edlt_save', JSON.stringify(s));
 }
 function applySave(s) {
-  const P = G.player, W = G.world; G.variant = s.variant; G.deadIds = s.dead; if (s.pos[1] > 150) W.stream(true); P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; if (s.notes.includes('martha') || s.secret) G.flags.knowShelf = true; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
+  const P = G.player, W = G.world; G.variant = VARIANTS.includes(s.variant) ? s.variant : VARIANTS[0]; G.deadIds = s.dead; if (s.pos[1] > 150) W.stream(true); P.pos.set(s.pos[0], W.floorY(s.pos[0], s.pos[1]), s.pos[1]); P.yaw = s.yaw; P.health = s.health; P.batt = s.batt; P.phone = s.phone; P.weapon = s.weapon; P.bites = s.bites; Object.assign(P.upg, s.upg); G.inv.items = { linterna: 1, mechero: 1, movil: 1, antorcha: 1, ...s.inv }; G.flags = s.flags; G.notesRead = s.notes; if (s.notes.includes('martha') || s.secret) G.flags.knowShelf = true; G.vlogs = s.vlogs; G.taken = new Set(s.taken);
   for (const it of W.inter) if (G.taken.has(it.id)) { it.on = false; if (it.obj) scene.remove(it.obj); }
   for (const [id, open, locked] of s.doors) { const d = W.doors.find(d => d.id === id); if (d) { d.locked = locked; d.set(open); d.t = open ? 1 : 0; d.apply(d.t); } }
   for (const l of W.lamps) if (s.lamps.includes(l.id)) l.set(true);
@@ -240,32 +256,38 @@ G.startPlay = async (fresh) => {
   else G.fade(0, 1.5);
   G.lock();
 };
-function newGame(load, test) {
+function newGame(load, test, diff = 0, arms = true) {
   G.test = !!test; if (test) return testGame();
   $('menu').classList.add('hide'); G.audio.init();
-  G.inv.items = { linterna: 1, mechero: 1, movil: 1, tienda: 1, spray: 4, venda: 1, pilas: 1, bengala: 2 };
-  spawnAll();
+  G.inv.items = { linterna: 1, mechero: 1, movil: 1, antorcha: 1, tienda: 1, spray: 4, venda: 1, pilas: 1 };
+  if (!load) G.flags.diff = diff; spawnAll(load ? (load.flags.diff | 0) : diff);
   // modo sigilo: sin hacha, revólver ni escopeta por el mapa; a cambio empiezas con material para una trampa
-  if (!load && !ARMS()) { G.flags.noArms = true; for (const it of G.world.inter) if (it.kind === 'pickup' && ['pistola', 'balas', 'escopeta', 'cartuchos'].includes(it.item)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } Object.assign(G.inv.items, { cuerda: 1, estaca: 2 }); }
+  // de normal en adelante hay menos material repartido: 3 estacas, 2 cartuchos de dinamita y 3 pilas menos
+  if (!load && diff >= 1) for (const it of G.world.inter) if (['p_d_estaca', 'p_fh_estaca', 'p_h_estaca2', 'p_k_dinamita', 'p_f2_dinamita', 'p_c_pilas', 'p_e_pilas', 'p_eh_pilas'].includes(it.id)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); }
+  if (!load && !arms) { G.flags.noArms = true; for (const it of G.world.inter) if (it.kind === 'pickup' && ['pistola', 'balas', 'escopeta', 'cartuchos'].includes(it.item)) { it.on = false; G.taken.add(it.id); if (it.obj) scene.remove(it.obj); } Object.assign(G.inv.items, { cuerda: 1, estaca: 2 }); }
+  if (!load) G.statBegin();   /* contadores de la puntuación a cero */
   if (load) { applySave(load); G.post.u.uFade.value = 1; G.startPlay(false); }
-  else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
+  else { let last = localStorage.getItem('edlt_lastvar'); const pool = VARIANTS.filter(v => v !== last); G.variant = pool[Math.random() * pool.length | 0] || VARIANTS[0]; localStorage.setItem('edlt_lastvar', G.variant); if (DBG && DBG !== 'intro') { G.variant = VARIANTS.includes(DBG) ? DBG : G.variant; G.startPlay(true); } else G.intro(); }
 }
 
 // ---------- modo prueba: todo el equipo, inmortal, sin gastar pilas y con atajos a cada zona (no guarda partida)
 function testGame() {
   $('menu').classList.add('hide'); G.audio.init(); const N = G.world.N;
-  G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'movil', 'hacha', 'pistola', 'escopeta', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
-  spawnAll(); spawnFirst(); G.variant = VARIANTS[0]; G.flags.knowShelf = true;
+  G.inv.items = {}; for (const k in ITEMS) G.inv.items[k] = ['linterna', 'mechero', 'antorcha', 'movil', 'hacha', 'pistola', 'escopeta', 'tienda', 'llave', 'cizalla', 'fusible', 'dinamita', 'campana'].includes(k) ? 1 : k === 'balas' ? 60 : 20;
+  spawnAll(); spawnFirst(); G.variant = VARIANTS[0]; G.flags.knowShelf = true; G.statBegin();
   const go = (n) => { G.world.stream(true); let x = n.x, z = n.z; for (let r = 0; r < 12 && G.world.blocked(x, z, 0.5); r += 0.5) for (let a = 0; a < 6.28; a += 0.5) { const qx = n.x + Math.cos(a) * r, qz = n.z + Math.sin(a) * r; if (!G.world.blocked(qx, qz, 0.5)) { x = qx; z = qz; break; } } G.tp(x, z); pause(false); };
-  const bar = $('tpbar'); bar.classList.remove('hide'); bar.innerHTML = '<div style="letter-spacing:.3em;font-size:11px;opacity:.6;margin-bottom:6px">MODO PRUEBA · IR A</div>';
+  const bar = $('tpbar'); bar.classList.remove('hide'); bar.innerHTML = '<div style="letter-spacing:.3em;font-size:11px;opacity:.6;margin-bottom:2px">MODO PRUEBA · IR A</div>';
   [['Campamento', N.A], ['Derrumbe', N.D], ['Bifurcación', N.G], ['Lago', N.E], ['Nido', N.F], ['Casa', { x: G.world.HOUSE.x0 - 3, z: (G.world.HOUSE.z0 + G.world.HOUSE.z1) / 2 }], ['Mina', N.I], ['Montacargas', N.K], ['Profundidades', N.S2], ['La sima', N.S4], ['Nido hondo', N.S6], ['Lo más hondo', N.S7]].forEach(([t, n]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t.toUpperCase(); b.onclick = () => go(n); bar.appendChild(b); });
+  { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'ESCENA DEL SHERIFF'; b.style.color = '#e0b050'; b.onclick = () => { go(N.A); G.twist.demo(); }; bar.appendChild(b); }
+  { const b = document.createElement('button'); b.className = 'btn'; b.style.color = '#e0b050'; const on = () => localStorage.getItem('edlt_shcine') === '1', pinta = () => { b.textContent = 'SHERIFF: CÁMARA ' + (on() ? 'GUIADA' : 'LIBRE'); }; pinta(); b.onclick = () => { localStorage.setItem('edlt_shcine', on() ? '0' : '1'); pinta(); }; bar.appendChild(b); }   /* libre: te mueves durante la escena; guiada: como antes, clavado y con zoom */
+  { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'FINAL Y PUNTUACIÓN'; b.style.color = '#e0b050'; b.onclick = () => { pause(false); G.ending('publicar'); }; bar.appendChild(b); }
   $('testtag').classList.remove('hide'); G.startPlay(true); setTimeout(() => G.toast('MODO PRUEBA: equipo completo, inmortal y sin gastar pilas. [ESC] para saltar de zona.'), 9000);
 }
 
 // ---------- entrada ----------
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault(); if (e.repeat) return; inp.keys[e.code] = true; const P = G.player;
-  if ((G.state === 'intro' || G.state === 'vlog') && e.code === 'Enter') { G.skip = true; G.audio.hush(); return; }
+  if ((G.state === 'intro' || G.state === 'vlog' || G.cine) && e.code === 'Enter') { G.skip = true; G.audio.hush(); return; }
   if (G.state === 'read') { if (['KeyE', 'Space', 'Escape', 'Enter'].includes(e.code)) closeRead(); return; }
   if (G.state !== 'play') return;
   if (G.inv.isOpen) { if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') G.inv.close(); return; }
@@ -274,6 +296,7 @@ addEventListener('keydown', (e) => {
     case 'KeyE': if (G.carry) fixEnd(); else if (P.target) interact(P.target); break;
     case 'KeyF': P.setLight('flash'); break;
     case 'KeyG': P.setLight('lighter'); break;
+    case 'KeyX': P.setLight('torch'); break;
     case 'KeyR': if (G.build) G.build.rot += Math.PI / 4; else P.reload(); break;
     case 'KeyT': G.buildCycle(); break;
     case 'KeyH': case 'F1': e.preventDefault(); pause(true); break;
@@ -290,13 +313,20 @@ initTouch(G, inp); initFullscreen($('bfull'), $('bfull2'));
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === $('c')) { inp.mx += e.movementX; inp.my += e.movementY; } });
 $('c').addEventListener('mousedown', (e) => { if (G.state !== 'play') return; if (document.pointerLockElement !== $('c')) { G.lock(); return; } if (e.button === 2 && G.build) { G.buildEnd(); return; } if (e.button === 0) G.player.attack(); });
 $('c').addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('wheel', (e) => { if (G.build && G.state === 'play') G.build.rot += Math.sign(e.deltaY) * Math.PI / 8; }, { passive: true });
+// rueda: en modo construcción gira la trampa; si no, pasa de un objeto empuñable al siguiente (o al anterior)
+const WIELD = ['hacha', 'pistola', 'escopeta', 'spray', 'piedra', 'bengala']; let wheelT = 0;
+addEventListener('wheel', (e) => { if (G.state !== 'play' || G.inv.isOpen || !e.deltaY) return; if (G.build) { G.build.rot += Math.sign(e.deltaY) * Math.PI / 8; return; }
+  const now = performance.now(); if (now - wheelT < 140) return; wheelT = now; const P = G.player, have = WIELD.filter((w) => G.inv.has(w)); if (!have.length || P.frozen || G.selfie) return;
+  const i = have.indexOf(P.weapon), n = have.length, w = have[i < 0 ? (e.deltaY > 0 ? 0 : n - 1) : (i + Math.sign(e.deltaY) + n) % n]; if (w !== P.weapon) { P.weapon = w; G.audio.play('zip', { vol: 0.3 }); G.toast(ITEMS[w].n); } }, { passive: true });
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== $('c') && G.state === 'play' && !G.inv.isOpen && !G.noAutoPause) pause(true); });
 function pause(on) { if (on && G.state === 'play') { G.state = 'pause'; $('pause').classList.remove('hide'); document.exitPointerLock?.(); } else if (!on && G.state === 'pause') { $('pause').classList.add('hide'); G.state = 'play'; G.lock(); } }
-$('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => location.reload();
+$('bres').onclick = () => pause(false); $('bquit').onclick = () => location.reload(); $('bagain').onclick = () => { if (G.endKind && G.endKind !== 'muerte' && !G.credSeen) { G.credSeen = true; G.credits(() => location.reload()); } else location.reload(); };   /* al terminar la historia, los créditos antes de volver al menú */
 $('breload').onclick = () => { sessionStorage.setItem('edlt_autoload', '1'); location.reload(); };
-const ARMS = () => localStorage.getItem('edlt_arms') !== '0', armsTxt = () => { $('barms').textContent = ARMS() ? 'MODO: CON ARMAS' : 'MODO: SIGILO (HACHA Y TRAMPAS)'; }; armsTxt();
-$('barms').onclick = () => { localStorage.setItem('edlt_arms', ARMS() ? '0' : '1'); armsTxt(); };
+// ---------- dificultad: se pregunta al pulsar NUEVA PARTIDA; de normal en adelante se elige además con o sin armas de fuego
+const DIFFS = [['FÁCIL', 'Con armas: hacha, trampas, revólver y escopeta. Todo el material.'], ['NORMAL', 'Menos material: 3 estacas, 2 de dinamita y 3 pilas menos.'], ['DIFÍCIL', 'Como normal, con más criaturas, un refuerzo más cuando haces ruido y más daño.'], ['MUY DIFÍCIL', 'Como difícil, pero si te tocan, mueres.']];
+function askDiff() { const box = $('diffb'), show = (title, opts) => { $('difft').textContent = title; box.innerHTML = ''; for (const [label, sub, fn] of opts) { const b = document.createElement('button'); b.className = 'btn'; b.style.minWidth = '460px'; b.style.maxWidth = '92vw'; b.innerHTML = label + (sub ? '<br><small style="font-size:12px;letter-spacing:.04em;opacity:.7;text-transform:none">' + sub + '</small>' : ''); b.onclick = () => { G.audio.play?.('ui'); fn(); }; box.appendChild(b); } }, close = () => $('diff').classList.add('hide');
+  const first = () => show('DIFICULTAD', [...DIFFS.map(([l, d], k) => [l, d, () => k === 0 ? (close(), newGame(null, false, 0, true)) : show(l, [['CON ARMAS', 'Hacha, trampas, revólver y escopeta.', () => { close(); newGame(null, false, k, true); }], ['SIN ARMAS DE FUEGO', 'Sigilo: solo hacha y trampas. Empiezas con material para una trampa.', () => { close(); newGame(null, false, k, false); }], ['VOLVER', '', first]])]), ['VOLVER', '', close]]);
+  first(); $('diff').classList.remove('hide'); }
 /* voz de Dani: dos voces grabadas, la sintética del navegador o ninguna; se recuerda entre partidas */
 const VOCES = [['gaspar', 'GASPAR (GRAVE)'], ['alvaro', 'ÁLVARO (JOVEN)'], ['', 'SINTÉTICA'], ['off', 'DESACTIVADA']];
 function setVoz(v) { const k = Math.max(0, VOCES.findIndex((x) => x[0] === v)); G.audio.voiceOn = VOCES[k][0] !== 'off'; G.audio.voz = VOCES[k][0] === 'off' ? '' : VOCES[k][0]; G.vozSel = VOCES[k][0]; $('bvoice').textContent = 'VOZ: ' + VOCES[k][1]; try { localStorage.setItem('edt_voz', VOCES[k][0]); } catch (e) { } }
@@ -304,8 +334,16 @@ $('bvoice').onclick = () => { const k = VOCES.findIndex((x) => x[0] === G.vozSel
 { let v = 'gaspar'; try { v = localStorage.getItem('edt_voz') ?? 'gaspar'; } catch (e) { } setVoz(v); }
 
 // ---------- bucle ----------
-const clock = new THREE.Clock(); let dust;
-function frame() { requestAnimationFrame(frame); const dt = Math.min(0.05, clock.getDelta()); if (G.state === 'load' || G.state === 'menu') return; tick(dt); G.post.render(dt); }
+const clock = new THREE.Clock(), FAR_CAVE = 58; let dust;
+// contador de FPS siempre a la vista: media del último medio segundo y el peor fotograma (en ms)
+const fps = { n: 0, t: performance.now(), last: performance.now(), worst: 0, el: $('fps') };
+function frame() { requestAnimationFrame(frame); const now = performance.now(); fps.worst = Math.max(fps.worst, now - fps.last); fps.last = now; fps.n++; if (now - fps.t >= 500) { const v = fps.n * 1000 / (now - fps.t); G.fps = v; fps.el.textContent = v.toFixed(0) + ' FPS · peor ' + fps.worst.toFixed(0) + ' ms'; fps.el.style.color = v >= 50 ? '#7fd08a' : v >= 30 ? '#e0b050' : '#e06050'; fps.n = 0; fps.t = now; fps.worst = 0;
+    /* resolución automática: si no llega a 45 FPS baja la nitidez un escalón; si va sobrado, la recupera */
+    if (G.state === 'play' && !G.noAutoRes && document.visibilityState === 'visible') { const pr = renderer.getPixelRatio(), top = Math.min(devicePixelRatio, 1.5); let np = pr; fps.slow = v < 45 ? (fps.slow || 0) + 1 : 0; fps.fast = v > 58 ? (fps.fast || 0) + 1 : 0; if (fps.slow >= 2 && pr > 0.5) { np = Math.max(0.5, pr - 0.15); fps.slow = 0; fps.cap = np; } else if (fps.fast >= 8 && pr < top && !(fps.cap && pr + 0.15 > fps.cap + 0.01 && fps.tries >= 2)) { np = Math.min(top, pr + 0.15); fps.fast = 0; fps.tries = (fps.tries || 0) + 1; } if (np !== pr) { renderer.setPixelRatio(np); renderer.setSize(innerWidth, innerHeight); G.post.resize(innerWidth, innerHeight); } fps.el.textContent += ' · nitidez ' + Math.round(np / top * 100) + '%'; } }
+  const dt = Math.min(0.05, clock.getDelta()); if (G.state === 'load' || G.state === 'menu') return; tick(dt);
+  /* en la cueva la niebla lo tapa todo a partir de unos 50 m: lo de más allá ni se dibuja (antes se pintaba la cueva entera en cada fotograma) */
+  { const far = G.post.rp.scene === scene ? FAR_CAVE : 300; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } }
+  G.post.render(dt); }
 G.sim = (sec, keys = {}) => { for (let i = 0; i < sec * 30; i++) { Object.assign(inp.keys, keys); tick(1 / 30); } for (const k in keys) inp.keys[k] = false; };
 G.interact = (id) => interact(G.world.inter.find(i => i.id === id));
 function tick(dt) {
@@ -315,14 +353,14 @@ function tick(dt) {
     G.time += dt; const P = G.player, W = G.world, A = G.audio, t = G.time;
     for (const u of [...G.updaters]) u(dt, t);
     P.update(dt, inp, t); inp.mx = inp.my = 0;
-    if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); G.gore.update(dt); boomT = Math.max(0, boomT - dt); boomL.intensity = 1400 * boomT * boomT; }
+    if (G.state !== 'intro' || G.post.rp.scene === scene) { W.update(dt, t, camera.position); G.enemies.update(dt, t); G.gore.update(dt); boomT = Math.max(0, boomT - dt); if (!G.fxBusy) boomL.intensity = 1400 * boomT * boomT; }
     if (G.state === 'play') {
       for (const z of W.zones) if (!z.done && Math.hypot(P.pos.x - z.x, P.pos.z - z.z) < z.r) { z.done = true; G.flags['zone_' + z.id] = true; onZone(z.id); }
       for (const d of G.decoys) { d.t -= dt; if (d.boom) { d.tick -= dt; if (d.tick <= 0) { d.tick = 0.45; A.play('spray', { pos: d.pos, vol: 0.5, p: 1.8 }); } if (d.t <= 0) { d.ring = 0; scene.remove(d.obj); G.explode(d.pos); } continue; } if (d.t <= 0 && d.ring > 0) { d.ring -= dt; d.tick -= dt; if (d.tick <= 0) { d.tick = 0.95; A.play(d.snd || 'alarm', { pos: d.pos }); G.noise(d.pos, d.r || 28, false); } if (d.ring <= 0) { scene.remove(d.obj); if (d.thenBoom) G.explode(d.pos); if (d.back) addPickup(W, 'dyn' + (G.dynN = (G.dynN || 0) + 1), d.back, 1, d.pos.x, d.pos.z); } } } G.decoys = G.decoys.filter(d => d.ring > 0);
       if (W.tv.on) { W.tv.nt = (W.tv.nt || 0) - dt; if (W.tv.nt <= 0) { W.tv.nt = 1.1; G.noise(W.tv.pos, 16, false); } W.tv.screen.material.color.setRGB(1.2 + Math.random(), 1.4 + Math.random(), 1.8 + Math.random()); }
       const tg = P.target; $('prompt').innerHTML = G.carry ? '<b>E</b>Clavar el extremo aquí' : tg ? `<b>E</b>${label(tg)}` : '';
       $('noise').firstChild.style.width = clamp(P.noise / 18 * 100, 0, 100) + '%'; $('hp').firstChild.style.width = P.health + '%'; $('st').firstChild.style.width = P.stamina * 100 + '%';
-      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span><span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'escopeta' ? ' · ' + G.inv.count('cartuchos') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
+      $('hudR').innerHTML = `<span>${P.crouch ? '▼ AGACHADO' : ''}</span><span style="opacity:${P.flashOn ? 1 : 0.45}">LINTERNA ${P.batt | 0}% · ${G.inv.count('pilas')} pilas [R]</span>${G.inv.has('antorcha') ? `<span style="opacity:${P.torchOn ? 1 : 0.45}">ANTORCHA [X]</span>` : ''}<span style="opacity:${P.nv ? 1 : 0.45}">MÓVIL ${P.phone | 0}%</span>` + (P.weapon ? `<span>${ITEMS[P.weapon].n}${P.weapon === 'pistola' ? ' · ' + G.inv.count('balas') : P.weapon === 'escopeta' ? ' · ' + G.inv.count('cartuchos') : P.weapon === 'piedra' || P.weapon === 'bengala' ? ' · ' + G.inv.count(P.weapon) : P.weapon === 'spray' ? ' · ' + G.inv.count('spray') : ''}</span>` : '');
       heardT -= dt; $('heard').style.opacity = heardT > 0 ? 1 : 0; $('cross').style.opacity = P.nv ? 0 : 1;
       G.post.u.uNV.value = P.nv ? 1 : 0;
       vlogTick(dt); fearTick(dt);
@@ -339,11 +377,11 @@ const DBG = new URLSearchParams(location.search).get('dbg'); if (DBG) { G.noAuto
 // ---------- carga ----------
 (async () => {
   await loadAll(renderer, (p) => $('loadbar').style.width = (p * 100) + '%');
-  G.world = buildWorld(scene); G.player = makePlayer(G); G.enemies = makeEnemies(G); G.gore = makeGore(G); G.inv = makeInventory(G); setupCutscenes(G);
+  G.world = buildWorld(scene); G.player = makePlayer(G); G.enemies = makeEnemies(G); G.gore = makeGore(G); G.inv = makeInventory(G); setupCutscenes(G); setupTwist(G); setupWater(G); setupScore(G); setupCredits(G);
   { const n = 260, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const z = -1.8 - Math.random() * 7, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * -z * 0.42; pos[i * 3] = Math.cos(a) * r + 0.1; pos[i * 3 + 1] = Math.sin(a) * r - 0.1; pos[i * 3 + 2] = z; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); dust = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: 0xcfc8b8, size: 0.02, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; camera.add(dust); }
   renderer.compile(scene, camera);
   $('load').classList.add('hide'); let sv = null; try { sv = JSON.parse(localStorage.getItem('edlt_save')); } catch (e) { }
-  $('bcont').disabled = !sv; $('bnew').onclick = () => newGame(null); $('btest').onclick = () => newGame(null, true); $('bcont').onclick = () => newGame(sv);
+  $('bcont').disabled = !sv; $('bnew').onclick = () => askDiff(); $('btest').onclick = () => newGame(null, true); $('bcont').onclick = () => newGame(sv);
   if (sessionStorage.getItem('edlt_autoload') && sv) { sessionStorage.removeItem('edlt_autoload'); G.state = 'menu'; $('menu').classList.remove('hide'); $('bcont').textContent = 'CARGAR ÚLTIMA PARTIDA'; }
   else { G.state = 'menu'; $('menu').classList.remove('hide'); }
   frame(); if (DBG) newGame(null);

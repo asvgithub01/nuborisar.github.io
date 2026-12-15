@@ -3,6 +3,8 @@ import * as THREE from 'three';
 export class AudioSys {
   constructor() { this.loadLines(); this.voz = 'gaspar'; this.ctx = null; this.ready = false; this.voiceOn = true; this.hbRate = 0; this.hbT = 0; this.dripT = 2; this.moanT = 25; this.amb = null; this.tension = 0; this.tk = 0; this.mus = null; this.beatT = 0; this.beat = 0; }
   init() {
+    // iPad / iPhone: la voz del sistema solo arranca si la primera frase sale de un toque del jugador. Se dice una frase muda aquí (init se llama al pulsar el menú) para dejarla desbloqueada
+    if (!this.voiceUnlocked && window.speechSynthesis) { this.voiceUnlocked = true; try { speechSynthesis.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-ES'; speechSynthesis.speak(u); } catch (e) { } }
     if (this.ctx) { this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = C.createGain(); this.master.gain.value = 0.9;
@@ -21,7 +23,7 @@ export class AudioSys {
   }
   // reproduce una grabación (una al azar si se pasa una lista); devuelve false si aún no está cargada
   sample(o, t, name, { rate = 1, vol = 1 } = {}) {
-    if (Array.isArray(name)) name = name[Math.random() * name.length | 0]; const b = this.smp && this.smp[name]; if (!b) return false;
+    if (Array.isArray(name)) name = name[Math.random() * name.length | 0]; let b = this.smp && this.smp[name]; if (!b) return false; if (this.old) { const vb = this.smp['v_' + name]; if (vb) b = vb; else { rate *= 0.66; vol *= 1.25; } }
     const s = this.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (0.94 + Math.random() * 0.12); const g = this.ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(o); s.start(t); return true;
   }
   setReverb(v) { if (this.ready) this.revGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.3); }
@@ -69,9 +71,9 @@ export class AudioSys {
     const C = this.ctx, s = C.createBufferSource(); s.buffer = this.noise; s.loop = true; const b = C.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f2, t + dur * peak); b.frequency.exponentialRampToValueAtTime(f * 0.8, t + dur);
     const g = C.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * peak); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b); b.connect(g); g.connect(o); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
   }
-  play(name, { pos = null, vol = 1, p = 1 } = {}) {
+  play(name, { pos = null, vol = 1, p = 1, old = false } = {}) {
     if (!this.ready) return; const t = this.ctx.currentTime + 0.01, R = Math.random;
-    const fn = SFX[name]; if (!fn) return; const o = this.out(pos, vol, name === 'ui' || name === 'paper' ? 0.05 : 0.5); fn(this, o, t, p, R);
+    const fn = SFX[name]; if (!fn) return; const o = this.out(pos, vol, name === 'ui' || name === 'paper' ? 0.05 : 0.5); this.old = !!old; try { fn(this, o, t, old ? p * 0.7 : p, R); } finally { this.old = false; }
   }
   loop(name, pos, vol = 0.5) {
     if (!this.ready) return () => { }; const C = this.ctx, o = this.out(pos, vol, 0.3), s = C.createBufferSource(); s.buffer = this.noise; s.loop = true;
@@ -121,26 +123,30 @@ export class AudioSys {
   }
   /* frases grabadas de Dani (assets/voz, índice por texto); si una frase no tiene audio se usa la voz del navegador */
   static key(t) { return t.replace(/\([^)]*\)/g, '').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]/g, ''); }
-  loadLines() { if (!this.linesP) this.linesP = fetch('assets/voz/index.json').then(r => r.json()).then(j => { this.lines = j; }).catch(() => { this.lines = {}; }); return this.linesP; }
-  speak(text, { whisper = false, rate = 1.05, pitch = 1.0 } = {}) {
+  loadLines() { if (!this.linesP) this.linesP = Promise.all(['index', 'giro'].map(f => fetch('assets/voz/' + f + '.json').then(r => r.json()).catch(() => ({})))).then(([a, b]) => { this.lines = { ...a, ...b }; }); return this.linesP; }   /* giro.json: frases con id propio (giro_NN, sheriff_NN), ver tools/voces-giro.mjs */
+  speak(text, { whisper = false, rate = 1.05, pitch = 1.0, voz } = {}) {
     return new Promise(res => {
       const est = 900 + text.length * 62; let done = false; const fin = () => { if (!done) { done = true; if (this.curFin === fin) { this.curFin = null; this.cur = null; } res(); } };
       const id = this.voiceOn && this.voz && this.lines && this.lines[AudioSys.key(text)];
-      if (id) { const a = new Audio('assets/voz/' + this.voz + '/' + id + '.mp3'); a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fin; a.play().catch(() => setTimeout(fin, est)); setTimeout(fin, est * 2.5 + 6000); return; }
-      if (!this.voiceOn || !window.speechSynthesis) { setTimeout(fin, est); return; }
+      const synth = () => { if (!this.voiceOn || !window.speechSynthesis) { setTimeout(fin, est); return; }
       try {
         const u = new SpeechSynthesisUtterance(text.replace(/[¡¿«»*]/g, '')); u.lang = 'es-ES'; u.rate = rate; u.pitch = pitch; u.volume = whisper ? 0.45 : 1;
-        const v = speechSynthesis.getVoices().filter(v => v.lang.startsWith('es')); const pick = v.find(v => /Pablo|Alvaro|Álvaro|Jorge|male|Raul|Raúl/i.test(v.name)) || v[0]; if (pick) u.voice = pick;
+        const v = speechSynthesis.getVoices().filter(v => v.lang.startsWith('es')); const pick = v.find(v => /Pablo|Alvaro|Álvaro|Jorge|male|Raul|Raúl|Diego|Juan|Carlos|Reed|Eddy|Rocko/i.test(v.name)) || v.find(v => v.lang === 'es-ES') || v[0]; if (pick) u.voice = pick;
         let started = false; u.onstart = () => started = true; u.onend = fin; u.onerror = fin; speechSynthesis.speak(u);
         setTimeout(() => { if (!started) fin(); }, est); setTimeout(fin, est * 2.2 + 2500);
-      } catch (e) { setTimeout(fin, est); }
+      } catch (e) { setTimeout(fin, est); } };
+      /* frase grabada; si el fichero aún no existe (frases nuevas pendientes de grabar) se dice con la voz del navegador, como las que no tienen id */
+      if (id) { const a = new Audio('assets/voz/' + (voz || this.voz) + '/' + id + '.mp3'); let fb = false; const fall = () => { if (fb || done) return; fb = true; if (this.cur === a) { this.cur = null; this.curFin = null; } synth(); }; a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fall; a.play().catch(fall); setTimeout(fin, est * 2.5 + 6000); return; }
+      synth();
     });
   }
   hush() { try { speechSynthesis.cancel(); } catch (e) { } if (this.cur) { try { this.cur.pause(); } catch (e) { } const f = this.curFin; if (f) f(); } }
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
-const SAMPLES = ['chasquidos.wav', 'aullido.wav', 'aviso.wav', 'dolor.wav', 'grunidos.wav', 'grunidos_suaves.wav', 'hachazo.wav', 'reaccion.wav', 'eat_02.ogg', 'eat_04.ogg', 'animal.wav', 'nose.ogg', 'breath.ogg', 'snore.ogg'];
+/* sonidos propios de los Primeros (infectados de 1831): al añadir aquí v_<nombre>.wav sustituye al sonido normal agravado */
+const VIEJOS = [];
+const SAMPLES = ['chasquidos.wav', 'aullido.wav', 'aviso.wav', 'dolor.wav', 'grunidos.wav', 'grunidos_suaves.wav', 'hachazo.wav', 'reaccion.wav', 'eat_02.ogg', 'eat_04.ogg', 'animal.wav', 'nose.ogg', 'breath.ogg', 'snore.ogg', ...VIEJOS];
 const SFX = {
   /* pisadas: talón (golpe grave) y después la planta (el material); p cambia de un pie a otro */
   step(A, o, t, p, R) { A.osc(o, t, 0.07, { f: 85 * p, f2: 48, vol: 0.3 }); for (let i = 0; i < 4; i++) A.nz(o, t + 0.015 + i * 0.022 + R() * 0.012, 0.035 + R() * 0.03, { type: 'bandpass', f: (1100 + R() * 2200) * p, q: 1.2, vol: 0.34 - i * 0.05 }); A.nz(o, t + 0.03, 0.09, { type: 'highpass', f: 3600, vol: 0.12 }); },
@@ -172,6 +178,12 @@ const SFX = {
   // mordisco: chasquido de mandíbula y desgarro húmedo
   bite(A, o, t, p, R) { if (A.sample(o, t, 'animal', { vol: 1 })) { A.sample(o, t + 0.08, ['eat_02', 'eat_04'], { rate: 0.8, vol: 1 }); return; } A.nz(o, t, 0.03, { f: 1900, q: 3, vol: 0.9, a: 0.001 }); A.osc(o, t, 0.05, { f: 210, f2: 90, vol: 0.6, a: 0.001 }); A.nz(o, t + 0.05, 0.28, { f: 700, f2: 2400, q: 1.6, vol: 0.5, a: 0.05 }); for (let i = 0; i < 5; i++) A.nz(o, t + 0.07 + R() * 0.22, 0.02, { f: 900 + R() * 1800, q: 5, vol: 0.5, a: 0.001 });
     A.voice(o, t + 0.02, 0.4, { f: [[0, 90], [1, 70]], F: [[[[0, 420], [1, 520]], 4, 1], [[[0, 1100], [1, 1000]], 6, 0.4]], rough: 31, depth: 0.9, vol: 0.5, breath: 0.3, sub: 0.8 }); },
+  siren(A, o, t, p, R) { A.osc(o, t, 0.95, { type: 'square', f: 640, f2: 1320, vol: 0.1, a: 0.03 }); A.osc(o, t + 0.95, 0.95, { type: 'square', f: 1320, f2: 640, vol: 0.1, a: 0.03 }); },
+  // rugido atronador (el infectado que sale a por el coche) y el coche reventado: chapa, cristales y la alarma que se ahoga
+  roar(A, o, t, p, R) { SFX.screech(A, o, t, 0.62 * p, R); SFX.screech(A, o, t + 0.12, 0.45 * p, R); A.nz(o, t, 2.6, { type: 'lowpass', f: 180, f2: 50, vol: 1.6, a: 0.15 }); A.osc(o, t, 2.2, { type: 'sawtooth', f: 70, f2: 34, vol: 0.5, a: 0.1 }); },
+  carcrash(A, o, t, p, R) { for (let i = 0; i < 4; i++) { const tt = t + i * 0.42 + R() * 0.1; A.osc(o, tt, 0.3, { f: 110, f2: 38, vol: 1.5, a: 0.002 }); A.nz(o, tt, 0.35, { type: 'bandpass', f: 900 + R() * 1400, q: 3, vol: 0.9, a: 0.002 }); A.nz(o, tt + 0.05, 0.5, { type: 'highpass', f: 5200, vol: 0.35, a: 0.01 }); }
+    for (let i = 0; i < 9; i++) { A.osc(o, t + 0.5 + i * 0.13, 0.09, { type: 'square', f: 2350 - i * 150, vol: 0.14 }); } A.nz(o, t + 1.7, 0.9, { type: 'highpass', f: 6500, vol: 0.4, a: 0.02 }); },
+  scream(A, o, t, p, R) { A.voice(o, t, 1.0 + R() * 0.4, { f: [[0, 330 * p], [0.12, 560 * p], [0.6, 470 * p], [1, 210 * p]], F: [[[[0, 900], [1, 700]], 5, 1], [[[0, 1700], [1, 1300]], 7, 0.7], [[[0, 2900], [1, 2600]], 6, 0.35]], rough: 22, depth: 0.6, vol: 0.9, breath: 0.4, a: 0.02, r: 0.25, jit: 0.1, sub: 0.3, drive: 6 }); },
   cstep(A, o, t, p, R) { A.nz(o, t, 0.05, { type: 'lowpass', f: 700, vol: 0.5 }); A.osc(o, t, 0.05, { f: 120, f2: 70, vol: 0.3 }); },
   // muerte: grito que se quiebra y se ahoga en un estertor húmedo
   death(A, o, t, p, R) { if (A.sample(o, t, 'dolor', { rate: 0.95, vol: 1.2 })) { A.osc(o, t + 0.9, 0.3, { f: 75, f2: 32, vol: 0.9, a: 0.004 }); return; } A.voice(o, t, 1.0, { f: [[0, 420], [0.12, 520], [0.6, 260], [1, 120]], F: [[[[0, 950], [1, 600]], 5, 1], [[[0, 1900], [1, 1200]], 7, 0.7], [[[0, 3100], [1, 2600]], 6, 0.35]], rough: 50, depth: 0.85, vol: 0.75, breath: 0.6, a: 0.02, r: 0.25, jit: 0.1, sub: 0.7, drive: 7 });
@@ -189,6 +201,8 @@ const SFX = {
   paper(A, o, t, p, R) { for (let i = 0; i < 4; i++) A.nz(o, t + i * 0.05 + R() * 0.03, 0.07, { type: 'highpass', f: 3500 + R() * 2000, vol: 0.2, a: 0.01 }); },
   flick(A, o, t) { A.osc(o, t, 0.02, { type: 'square', f: 1400, vol: 0.2 }); A.nz(o, t, 0.02, { f: 3000, vol: 0.3 }); },
   lighter(A, o, t, p, R) { A.nz(o, t, 0.06, { type: 'highpass', f: 5000, vol: 0.35 }); A.nz(o, t + 0.09, 0.35, { type: 'lowpass', f: 900, vol: 0.12, a: 0.05 }); },
+  torch(A, o, t, p, R) { A.nz(o, t, 0.9, { type: 'lowpass', f: 300, f2: 900, vol: 0.5, a: 0.12 }); A.nz(o, t + 0.05, 0.5, { type: 'bandpass', f: 1400, f2: 500, q: 0.7, vol: 0.2, a: 0.08 }); },   // la llama prende
+  ember(A, o, t, p, R) { const n = 1 + (R() * 3 | 0); for (let i = 0; i < n; i++) A.nz(o, t + R() * 0.25, 0.012 + R() * 0.02, { type: 'bandpass', f: 1800 + R() * 3500, q: 4, vol: 0.25 + R() * 0.3, a: 0.001 }); A.nz(o, t, 0.5, { type: 'lowpass', f: 260, vol: 0.1, a: 0.15 }); },   // chasquidos de la antorcha
   tape(A, o, t, p, R) { A.nz(o, t, 0.7, { f: 1500, f2: 3800, q: 3, vol: 0.5, a: 0.05 }); A.nz(o, t + 0.75, 0.1, { f: 900, vol: 0.4 }); },
   // hacha cortando el aire
   swing(A, o, t, p, R) { A.whoosh(o, t, 0.3, { f: 280, f2: 1500 + R() * 400, q: 2.2, vol: 1.3 }); A.whoosh(o, t + 0.03, 0.24, { f: 1200, f2: 5200, q: 1.2, vol: 0.35 }); },

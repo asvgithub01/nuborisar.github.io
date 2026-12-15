@@ -37,6 +37,13 @@
   #chat div{background:rgba(0,0,0,.35);border-radius:12px;padding:3px 10px;margin-top:5px;width:fit-content;animation:chatin .3s}
   #chat b{color:#8fd0ff;margin-right:6px}@keyframes chatin{from{opacity:0;transform:translateY(8px)}}
   /* paneles */
+  #crroll{width:min(680px,88vw);margin:0 auto;text-align:center;color:#cfc8bb;padding-bottom:12vh;will-change:transform}
+  #crroll.rueda{animation:crroll linear forwards}
+  @keyframes crroll{from{transform:translateY(100vh)}to{transform:translateY(-100%)}}
+  #crroll h2{font-size:12px;letter-spacing:.34em;color:#8f8676;margin:46px 0 10px;font-weight:400}
+  #crroll p{margin:5px 0;font-size:16px;line-height:1.5}
+  #crroll p.min{font-size:13px;opacity:.72}
+  #crroll p.fin{margin-top:70px;font-size:19px;letter-spacing:.2em}
   .panel{position:fixed;inset:0;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;pointer-events:auto;z-index:5}
   #menu{background:radial-gradient(ellipse at 50% 40%,#151310 0%,#000 75%);flex-direction:column}
   h1{font-family:Georgia,serif;font-weight:400;font-size:64px;letter-spacing:.14em;margin:0;color:#e8e0d0;text-shadow:0 0 30px rgba(180,40,20,.5)}
@@ -58,6 +65,7 @@
   #inv h2{font-family:Georgia,serif;font-weight:400;letter-spacing:.25em;font-size:15px;margin:0 0 10px;color:#a8a090;border-bottom:1px solid #3a362e;padding-bottom:6px}
   #grid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
   .slot{aspect-ratio:1;border:1px solid #3a362e;background:rgba(255,255,255,.03);display:flex;align-items:center;justify-content:center;font-size:30px;position:relative;cursor:pointer}
+  .slot img{width:86%;height:86%;object-fit:contain;pointer-events:none}.slot.note{background:rgba(216,207,174,.08)}
   .slot:hover,.slot.sel{border-color:#d8d4c8;background:rgba(255,255,255,.09)}.slot em{position:absolute;right:5px;bottom:2px;font-size:12px;font-style:normal}
   #det{min-height:118px;margin-top:12px;font-size:14px;line-height:1.5}#det b{font-size:17px}
   .sbtn{background:none;border:1px solid #6a6458;color:#d8d4c8;padding:5px 14px;margin:8px 6px 0 0;cursor:pointer;font-size:13px;letter-spacing:.08em}.sbtn:hover{background:#d8d4c8;color:#000}.sbtn:disabled{opacity:.3;pointer-events:none}
@@ -66,7 +74,22 @@
   .col{overflow:auto;padding-right:6px}
   #notelist a{display:block;font-size:13px;padding:3px 0;color:#b8b0a0;cursor:pointer}#notelist a:hover{color:#fff}
   /* finales */
-  #ending{flex-direction:column;background:#000;text-align:center}
+  #ending{flex-direction:column;background:#000;text-align:center;justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:26px 12px;box-sizing:border-box}
+  #ending>*,#pause>*{flex:none}#pause{justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:14px 0;box-sizing:border-box}
+  /* modo prueba: los atajos en rejilla y con su propio scroll, para que quepan en cualquier pantalla */
+  #tpbar{margin-top:12px;text-align:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:min(820px,94vw);max-height:32vh;overflow-y:auto;padding:4px 6px;border-top:1px solid #333;border-bottom:1px solid #333}
+  #tpbar>div{flex-basis:100%}#tpbar .btn{margin:0;min-width:170px;padding:7px 12px;font-size:12px}#tpbar.hide{display:none}
+  /* puntuación */
+  #escore{opacity:0;animation:fin 2.5s 6s forwards;margin-bottom:14px}#scbody,#escore{width:min(880px,96vw);text-align:left}
+  .pcard{border:1px solid #4a463c;background:#0b0a08;padding:16px 20px;margin:10px 0}.phead{display:flex;align-items:center;gap:18px;margin-bottom:12px}
+  .prank{font:700 54px Georgia,serif;width:74px;height:74px;line-height:74px;text-align:center;border:2px solid currentColor;color:#8a8474;flex:none}.prank.rS{color:#f0c040}.prank.rA{color:#8ab890}.prank.rB{color:#7fa8d0}.prank.rC{color:#c8c4b8}
+  .ppts{font-size:34px;letter-spacing:.04em}.ppts small{font-size:12px;letter-spacing:.3em;opacity:.6}.psub{font-size:12px;letter-spacing:.12em;opacity:.6;margin-top:4px}
+  .pcols{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}.pl{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0;border-bottom:1px solid #1d1b17}.pl b{font-weight:400;color:#f0ece0;text-align:right}.pl small{opacity:.6;font-size:11px}.pl.neg b{color:#e06050}.pl.tot{border-top:1px solid #6a6458;border-bottom:none;font-weight:700}
+  .ptit{letter-spacing:.3em;font-size:12px;opacity:.75;margin:16px 0 8px}.plogs,.pnew{display:flex;flex-wrap:wrap;gap:6px}.pnew .ptit{flex-basis:100%;margin:12px 0 2px;color:#e0b050}
+  .plog{border:1px solid #2c2a25;padding:6px 10px;font-size:13px;opacity:.45;flex:1 1 250px}.plog.on{opacity:1;border-color:#e0b050}.plog b{display:block;font-weight:600}.plog small{opacity:.75;font-size:11px}.plog.on b{color:#e0b050}
+  .ptab .prow{display:grid;grid-template-columns:26px 30px 90px 1.2fr 1.5fr 1fr 80px;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #1d1b17;font-size:14px;cursor:pointer}.ptab .prow:hover,.ptab .prow.sel{background:#1a1814}
+  .ptab .prank{font-size:18px;width:26px;height:26px;line-height:26px;border-width:1px}.ptab b{font-size:16px}
+  @media (max-width:640px){.pcols{grid-template-columns:1fr}.ptab .prow{grid-template-columns:20px 28px 76px 1fr 60px}.ptab .prow span:nth-child(5),.ptab .prow span:nth-child(6){display:none}}
   #ending h1{font-size:54px;opacity:0;animation:fin 3s 1s forwards}#etext{max-width:720px;white-space:pre-wrap;font-size:19px;line-height:1.65;margin:34px 0;font-family:Georgia,serif;opacity:0;animation:fin 4s 3s forwards}
   #ecount{font-size:12px;letter-spacing:.3em;opacity:.5;margin-bottom:10px}@keyframes fin{to{opacity:1}}
   #choice{flex-direction:column}
@@ -96,6 +119,20 @@
     #pause h1{font-size:24px!important}#paper{font-size:16px;padding:20px 26px;max-height:56vh}#rsub{font-size:14px;margin-top:10px}
     #inv .box{height:94vh;gap:14px}#grid{grid-template-columns:repeat(8,1fr)}.slot{font-size:22px}#ending h1{font-size:30px}#etext{font-size:15px;margin:14px 0;max-height:46vh;overflow:auto}}
   @media (max-width:700px){h1{font-size:30px;text-align:center}}
+  #sms{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .45s;font-family:-apple-system,"SF Pro Text","Helvetica Neue","Segoe UI",sans-serif}
+  #sms .ph{position:relative;height:84vh;aspect-ratio:9/18.6;background:#0b141a;border:9px solid #18181a;border-radius:44px;box-shadow:0 0 0 2px #3a3a3e,0 0 70px rgba(120,160,220,.16);overflow:hidden;display:flex;flex-direction:column;transition:transform 1.6s cubic-bezier(.4,0,.3,1);color:#e9edef}
+  #sms .notch{position:absolute;left:50%;top:7px;transform:translateX(-50%);width:32%;height:23px;background:#000;border-radius:14px;z-index:2}
+  #sms .st{display:flex;justify-content:space-between;align-items:center;padding:9px 22px 5px;font-size:13px;font-weight:600;background:#1f2c34}
+  #sms .bars{display:inline-flex;align-items:flex-end;gap:2px;margin-right:4px}#sms .bars i{width:3px;background:#56626a;border-radius:1px}#sms .bars i.on{background:#fff}
+  #sms .hd{display:flex;align-items:center;gap:9px;padding:8px 12px;background:#1f2c34;border-bottom:1px solid #111}
+  #sms .hd i{font-style:normal;font-size:26px;color:#53bdeb;line-height:1}#sms .hd .av{width:34px;height:34px;border-radius:50%;background:#8a1c1c;display:flex;align-items:center;justify-content:center;font-size:17px}
+  #sms .hd b{font-size:15px}#sms .hd small{display:block;font-size:11.5px;color:#8696a0}
+  #sms .msgs{flex:1;padding:12px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;background:#0b141a}
+  #sms .bb{max-width:82%;padding:7px 9px 5px;border-radius:9px;font-size:14.5px;line-height:1.3;animation:chatin .25s}
+  #sms .bb.out{align-self:flex-end;background:#005c4b;border-top-right-radius:2px}#sms .bb.in{align-self:flex-start;background:#202c33;border-top-left-radius:2px}
+  #sms .bb small{display:block;text-align:right;font-size:10.5px;color:#9fb8b0;margin-top:2px}#sms .bb small b{font-weight:600;letter-spacing:-2px;margin-left:4px;color:#9fb8b0}#sms .bb small b.blue{color:#53bdeb}
+  #sms .inp{display:flex;align-items:flex-end;gap:8px;padding:8px 9px 22px;background:#1f2c34}#sms .inp span{flex:1;min-height:20px;background:#2a3942;border-radius:18px;padding:8px 13px;font-size:14px;line-height:1.25}
+  #sms .inp b{width:36px;height:36px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:15px}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 </head>
@@ -107,6 +144,7 @@
   <div id="hud"><div>RUIDO</div><div class="bar" id="noise"><i></i></div><div>SALUD</div><div class="bar" id="hp"><i></i></div><div>AGUANTE</div><div class="bar" id="st"><i></i></div></div>
   <div id="hudR"></div>
 </div>
+<div id="sms" class="hide"></div>
 <div id="phone" class="ov hide"><div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div><div class="rec"><i></i><span id="rectxt">EN DIRECTO</span></div><div class="tr" id="phtr"></div><div id="chat"></div></div>
 <div id="subs" class="ov" style="inset:auto 10% 11% 10%"></div>
 <div id="skip" class="hide">[ENTER] SALTAR</div>
@@ -114,18 +152,22 @@
 <div id="load" class="panel"><div style="letter-spacing:.4em;font-size:13px;margin-bottom:12px">DESCENDIENDO…</div><div class="bar"><i id="loadbar" style="width:0"></i></div></div>
 <div id="menu" class="panel hide">
   <h1>ENTRAÑAS DE LA TIERRA<small>ALGO ESCUCHA BAJO LOS APALACHES</small></h1>
-  <div style="margin-top:44px"><button class="btn" id="bnew">NUEVA PARTIDA</button><button class="btn" id="bcont">CONTINUAR</button><button class="btn" id="barms">MODO: CON ARMAS</button><button class="btn" id="btest">MODO PRUEBA</button><button class="btn" id="bvoice">VOZ: ACTIVADA</button><button class="btn" id="bfull">PANTALLA COMPLETA</button></div>
-  <div class="keys"><b>WASD</b> moverse · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar · <b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>Q</b> cámara infrarroja · <b>V</b> selfie · <b>TAB</b> mochila<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>5</b> bengala · <b>6</b> escopeta · <b>CLIC</b> usar / lanzar · <b>H</b>/<b>ESC</b> pausa y controles<br>Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.</div>
+  <div style="margin-top:44px"><button class="btn" id="bnew">NUEVA PARTIDA</button><button class="btn" id="bcont">CONTINUAR</button><button class="btn hide" id="bscores">PUNTUACIONES</button><button class="btn" id="btest">MODO PRUEBA</button><button class="btn" id="bvoice">VOZ: ACTIVADA</button><button class="btn" id="bfull">PANTALLA COMPLETA</button><button class="btn" id="bcred">CRÉDITOS</button></div>
+  <div class="keys"><b>WASD</b> moverse · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar · <b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie · <b>TAB</b> mochila<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>5</b> bengala · <b>6</b> escopeta · <b>RUEDA</b> cambiar lo que llevas en la mano · <b>CLIC</b> usar / lanzar · <b>H</b>/<b>ESC</b> pausa y controles<br>Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.</div>
 </div>
+<div id="scores" class="panel hide" style="flex-direction:column;z-index:6;background:rgba(0,0,0,.97);justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:22px 12px;box-sizing:border-box"><h1 style="font-size:30px">PUNTUACIONES</h1><div id="scbody"></div><button class="btn" id="bscback" style="flex:none">VOLVER</button></div>
+<div id="diff" class="panel hide" style="flex-direction:column;z-index:6;background:rgba(0,0,0,.94)"><div id="difft" style="letter-spacing:.4em;font-size:15px;margin-bottom:18px"></div><div id="diffb"></div></div>
+<div id="fps" style="position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:30;font:600 11px Consolas,monospace;letter-spacing:.08em;opacity:.85;pointer-events:none;text-shadow:0 0 3px #000"></div>
 <div id="testtag" class="hide" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;font:600 10px 'Segoe UI',system-ui,sans-serif;letter-spacing:.3em;color:#e0b050;opacity:.7;pointer-events:none">MODO PRUEBA</div>
-<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bfull2">PANTALLA COMPLETA</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div id="tpbar" class="hide" style="margin-top:14px;text-align:center"></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
+<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bfull2">PANTALLA COMPLETA</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div id="tpbar" class="hide"></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
 <div id="reader" class="panel hide"><img id="photo" class="hide"><div id="paper"></div><div id="rsub"></div><div id="rhint">[E] / [ESPACIO] CERRAR</div></div>
 <div id="inv" class="panel hide"><div class="box">
   <div class="col"><h2>MOCHILA</h2><div id="grid"></div><div id="det"></div><h2 style="margin-top:14px">NOTAS Y FOTOGRAFÍAS</h2><div id="notelist"></div></div>
   <div class="col"><h2>EQUIPO · LO QUE TE DELATA</h2><div id="gear"></div><h2 style="margin-top:18px">FABRICAR TRAMPAS</h2><div id="craft"></div><div class="keys" style="text-align:left;margin-top:14px">[TAB] cerrar</div></div>
 </div></div>
 <div id="choice" class="panel hide"><div style="font-family:Georgia,serif;font-size:22px;margin-bottom:26px;max-width:640px;text-align:center;line-height:1.5" id="chtext"></div><div id="chbtns"></div></div>
-<div id="ending" class="panel hide"><div id="ecount"></div><h1 id="etitle"></h1><div id="etext"></div><div><button class="btn" id="bagain">VOLVER AL MENÚ</button><button class="btn hide" id="breload">CARGAR ÚLTIMA PARTIDA</button></div></div>
+<div id="credits" class="panel hide" style="z-index:90;background:#000;overflow:hidden;align-items:flex-start"><div id="crroll"></div><button class="btn" id="bcrskip" style="position:fixed;right:18px;bottom:14px;flex:none;opacity:.75">SALTAR</button></div>
+<div id="ending" class="panel hide"><div id="ecount"></div><h1 id="etitle"></h1><div id="etext"></div><div id="escore" class="hide"></div><div style="flex:none"><button class="btn" id="bagain">VOLVER AL MENÚ</button><button class="btn hide" id="breload">CARGAR ÚLTIMA PARTIDA</button></div></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -69,11 +69,14 @@ function buildForest() {
 export function setupCutscenes(G) {
   const cam = G.camera, AU = G.audio, av = buildDani(A.dani.buf, A.dani.tex, A.dani.rig, A.dani.boca); G.avatar = av; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   let subTok = 0;
-  G.say = async (text, { who = 'DANI', whisper = false, hold = 250 } = {}) => {
+  /* las frases van en fila: hasta que no acaba una no empieza la siguiente (Dani no se pisa a sí mismo) */
+  let sayQ = Promise.resolve(), sayN = 0;
+  G.say = (text, o = {}) => { sayN++; const p = sayQ.then(() => say1(text, o)).finally(() => { sayN--; }); sayQ = p.catch(() => { }); return p; };
+  const say1 = async (text, { who = 'DANI', whisper = false, hold = 250, pitch, rate } = {}) => {
     if (G.skip) return; const tok = ++subTok; $('subs').innerHTML = (who ? `<span class="who">${who}:</span>` : '') + text; $('subs').style.opacity = 1; av.talk = 1;
-    await AU.speak(text.replace(/<[^>]+>/g, '').replace(/\([^)]*\)/g, ''), { whisper }); av.talk = 0; if (G.skip) return; await wait(hold); if (tok === subTok) $('subs').style.opacity = 0;
+    await AU.speak(text.replace(/<[^>]+>/g, '').replace(/\([^)]*\)/g, ''), { whisper, ...(pitch ? { pitch } : {}), ...(rate ? { rate } : {}), ...(who === 'SHERIFF' ? { voz: 'sheriff' } : {}) }); av.talk = 0; if (G.skip) return; await wait(hold); if (tok === subTok) $('subs').style.opacity = 0;
   };
-  G.bark = (text) => { G.say(text, { whisper: true }); };
+  G.bark = (text) => { if (sayN >= 2) return; G.say(text, { whisper: true }); };   // si ya hay dos frases esperando, el comentario suelto se pierde: llegaría tarde
   const phoneUI = (on, rec = 'REC', tr = '') => { $('phone').classList.toggle('hide', !on); $('rectxt').textContent = rec; $('phtr').innerHTML = tr; $('chat').innerHTML = ''; };
   const chat = (name, msg) => { const d = document.createElement('div'); d.innerHTML = `<b>${name}</b>${msg}`; $('chat').appendChild(d); while ($('chat').children.length > 5) $('chat').firstChild.remove(); };
 
@@ -147,6 +150,7 @@ export function setupCutscenes(G) {
     let back = openDir(P.pos.x, P.pos.z);
     if (id === 'lab' && Math.hypot(P.pos.x - W.cell.spawn.x, P.pos.z - W.cell.spawn.z) < 9) back = Math.atan2(W.cell.spawn.x - P.pos.x, W.cell.spawn.z - P.pos.z);
     if (id === 'water') { let bd = 1e9; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; for (let d = 2.5; d < 7; d += 0.5) { const x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d; if (W.dist(x, z) < 0.6) break; if (W.inWater(x, z) && W.floorY(x, z) < WATER_Y - 0.35) { if (d < bd) { bd = d; back = a; } break; } } } }
+    if (id === 'sheriff' && G.twist && G.twist.BP) back = Math.atan2(G.twist.BP.x - P.pos.x, G.twist.BP.z - P.pos.z);   // con el cuerpo del sheriff de fondo
     const facing = back + Math.PI, bx = Math.sin(back), bz = Math.cos(back), L = freeLen(P.pos.x, P.pos.z, back);
     // si la cámara quedaría dentro de la pared, el youtuber da un paso hacia el hueco
     for (let k = 0; k < 6 && (W.dist(P.pos.x - bx * 0.95, P.pos.z - bz * 0.95) < 0.35 || W.blocked(P.pos.x - bx * 0.95, P.pos.z - bz * 0.95, 0.2)); k++) { if (W.blocked(P.pos.x + bx * 0.25, P.pos.z + bz * 0.25)) break; P.pos.x += bx * 0.25; P.pos.z += bz * 0.25; }
@@ -177,7 +181,7 @@ export function setupCutscenes(G) {
   VL.rock = async ({ P, gh, put, whisper, facing, L }) => {
     const a = gh(11.5, -0.9), b = gh(13, 1.1), c = gh(14, -2.2); b.hunch = 0.9; c.hunch = 0.7; let go = true;
 const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1.9 : g === b ? 2.7 : 3.6; if (go && g.d > min) { put(g, Math.max(min, g.d - dt * 3.4)); g.setAnim('walk'); g.tilt = 0; } else { g.setAnim('idle'); g.tilt = Math.sin(time * 1.7 + g.s * 3) * 0.45; } } }; go = false; G.updaters.add(upd);
-    await whisper('Un desprendimiento. Por donde he venido ya no se puede volver. Genial. Fantástico.');
+    await whisper('Un derrumbe. Donde caí se ha venido abajo más techo. Genial. Fantástico.');
     await wait(1100);
     await whisper('A ver, calma. Calma. Tengo agua, tengo luz, tengo batería en el móvil. Solo hay que encontrar otra salida y—');
     if (!G.skip) { AU.play('click', { pos: a.g.position, vol: 1 }); G.post.u.uGlitch.value = 0.5; await wait(1500); G.post.u.uGlitch.value = 0; }
@@ -226,18 +230,18 @@ const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1
   };
 
   // 6 · laboratorio: el espécimen de la celda se pega a los barrotes
-  VL.lab = async ({ P, W, gh, put, whisper, facing }) => {
+  VL.lab = async (c) => { const { P, W, whisper } = c;
     const sp = G.enemies.list.find(e => e.id === 'specimen' && e.state === 'sleep'); let g = null, restore = null; const reds = W.sources.filter(s => s.on && s.color.r > 0.9 && s.color.g < 0.2); reds.forEach(s => s.on = false);
     await whisper('Lo tengo todo. Los informes, las fotos, las fechas. Todo grabado.');
     let move = async () => { };
     if (sp) { const r0 = sp.C.g.rotation.y, tr = Math.atan2(P.pos.x - sp.pos.x, P.pos.z - sp.pos.z); move = () => tween(1.8, t => { sp.C.hunch = 1.1 - 0.7 * t; sp.C.squat = 1 - t; sp.C.g.rotation.y = r0 + (tr - r0) * t; sp.C.tilt = Math.sin(t * 8) * 0.4; sp.C.reach = Math.max(0, t - 0.5) * 2.2; });
       restore = () => { sp.C.hunch = 1.1; sp.C.squat = 1; sp.C.g.rotation.y = r0; sp.C.tilt = 0; sp.C.reach = 0; }; }
-    else { g = gh(6, -3, facing); g.setAnim('walk'); move = () => tween(1.8, t => { put(g, 6 - 3.2 * t, -3 + 2.6 * t); }); }
     await whisper('Y eso de ahí detrás… eso de la celda sigue vivo. Lleva años ahí. Me está escuchando ahora mismo.');
     await whisper('Me voy. Me voy ya.', { hold: 0 });
     // solo al final: se lanza contra los barrotes
-    if (!G.skip) { AU.play('click', { pos: (sp ? sp.pos : g.g.position) }); await move(); AU.play('bang', { pos: (sp ? sp.pos : g.g.position) }); P.shake = 0.6; G.post.u.uGlitch.value = 0.8; av.fear = 1; await wait(900); G.post.u.uGlitch.value = 0; }
+    if (!G.skip) { AU.play('click', { pos: (sp ? sp.pos : W.cell.spawn) }); await move(); AU.play('bang', { pos: (sp ? sp.pos : W.cell.spawn) }); P.shake = 0.6; G.post.u.uGlitch.value = 0.8; av.fear = 1; await wait(900); G.post.u.uGlitch.value = 0; }
     if (sp && sp.state === 'sleep') restore(); reds.forEach(s => s.on = true);
+    c.end = () => G.specimenBreak(0);   // nada de criaturas de más: justo al acabar el vídeo salta la celda
   };
 
   // 7 · montacargas: despedida, y el túnel se llena de ojos
@@ -254,6 +258,16 @@ const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1
   };
 
   // selfie libre [V]: a veces hay alguien en el fondo
+  // tras el sheriff: Dani cuenta, todavía temblando, que los que le han salvado son los monstruos
+  VL.sheriff = async ({ whisper }) => {
+    av.fear = 0.6; await whisper('Gente… sigo vivo. No sé cómo, pero sigo vivo. Todavía no puedo creerlo.');
+    await whisper('Pedí ayuda y vino el sheriff. Pero no venía a sacarme: venía a pegarme un tiro.');
+    await whisper('¿Veis eso de ahí detrás? Eso era él. Se lo han comido delante de mí.');
+    av.fear = 0.3; await whisper('Me han salvado. Los de aquí abajo. Los que el sheriff y su familia llevan doscientos años escondiendo. Los que se supone que son los monstruos.');
+    await whisper('Tiene algo de poético, peñita, aunque la verdad no sé si me han salvado o si es que yo era el siguiente. Me da igual.');
+    await whisper('Ahora tengo su revólver, su linterna y una razón para salir. Esto lo tiene que ver todo el mundo.', { hold: 0 });
+  };
+
   VL.free = async ({ P, gh, put, whisper, facing }) => {
     const lines = ['Sigo vivo. De momento. No sé qué hora es ahí arriba.', 'Batería baja, moral más baja todavía. Seguimos.', 'Si veis esto, no bajéis a buscarme. En serio.', 'Creo que voy en la dirección buena. Creo.', 'Cada ruido que hago me parece un grito.'];
     const g = Math.random() < 0.6 ? gh(6 + Math.random() * 3, (Math.random() - 0.5) * 5) : null; if (g) { g.hunch = 0.8; g.tilt = 0.4; }
@@ -264,14 +278,14 @@ const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1
   // ================= FINALES =================
   G.ending = async (kind) => {
     if (G.state === 'ending') return; G.state = 'ending'; document.exitPointerLock?.(); AU.hush(); G.player.frozen = true; await fade(1, kind === 'muerte' ? 2.5 : 1.5); AU.stopAmbience(); AU.hbRate = 0;
-    const [title, text] = endingText(kind, G.variant, { vlogs: G.vlogs }); const key = kind === 'publicar' ? 'publicar_' + G.variant : kind; let seen = []; try { seen = JSON.parse(localStorage.getItem('edlt_endings') || '[]'); } catch (e) { } if (!seen.includes(key)) seen.push(key); localStorage.setItem('edlt_endings', JSON.stringify(seen));
-    $('game').classList.add('hide'); $('etitle').textContent = title; $('etext').textContent = text; $('ecount').textContent = `FINALES DESCUBIERTOS: ${seen.length} DE 6`; $('breload').classList.toggle('hide', !(kind === 'muerte' && localStorage.getItem('edlt_save'))); $('ending').classList.remove('hide'); AU.play('tension');
+    const [title, text] = endingText(kind, G.variant, { vlogs: G.vlogs }); const key = kind; let seen = []; try { seen = JSON.parse(localStorage.getItem('edlt_endings') || '[]'); } catch (e) { } if (!seen.includes(key)) seen.push(key); localStorage.setItem('edlt_endings', JSON.stringify(seen));
+    $('game').classList.add('hide'); $('etitle').textContent = title; $('etext').textContent = text; $('ecount').textContent = `FINALES DESCUBIERTOS: ${seen.length} DE 4`; G.endKind = kind; G.scoreEnd?.(kind);   /* puntuación y logros: puntos.js */ $('breload').classList.toggle('hide', !(kind === 'muerte' && localStorage.getItem('edlt_save'))); $('ending').classList.remove('hide'); AU.play('tension');
   };
   G.die = async () => { AU.play('sting'); AU.play('screech'); await wait(600); G.ending('muerte'); };
   G.choice = (text, opts) => { G.state = 'choice'; document.exitPointerLock?.(); $('chtext').textContent = text; $('chbtns').innerHTML = ''; for (const o of opts) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = o.label; b.onclick = () => { $('choice').classList.add('hide'); G.state = 'play'; o.fn ? o.fn() : G.lock(); }; $('chbtns').appendChild(b); } $('choice').classList.remove('hide'); };
   G.escape = async (kind) => {
     G.state = 'cut'; G.player.frozen = true; AU.play('elevator'); G.player.shake = 0.3; await G.say(kind === 'sellar' ? 'Mecha encendida. Sube, sube, sube…' : 'Vamos. Vamos, vamos, arriba…', { whisper: true }); await fade(1, 3);
     if (kind === 'sellar') { await wait(1200); AU.play('boom'); await wait(2500); } else await wait(1500);
-    if (kind === 'publicar' && G.variant === 'floracion' && G.player.bites >= 3) kind = 'infectado'; G.state = 'play'; G.ending(kind);
+    if (kind === 'publicar' && G.player.bites >= 3) kind = 'infectado'; G.state = 'play'; G.ending(kind);
   };
 }
