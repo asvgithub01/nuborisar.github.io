@@ -11,7 +11,8 @@ const TEX = ['dark_rock_02', 'gravel_floor_02', 'decrepit_wallpaper', 'old_wood_
 const GLBS = [];
 
 export async function loadAll(renderer, onProgress) {
-  const total = MODELS.length + TEX.length * 3 + GLBS.length + 10 + PROPS.length * 4; let done = 0;
+  const total = MODELS.length + TEX.length * 3 + GLBS.length + 10 + PROPS.length * 4 - 2;  // el fusible solo trae albedo
+  let done = 0;
   const tick = () => onProgress(++done / total);
   const gl = new GLTFLoader(), tl = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -65,7 +66,7 @@ export async function loadAll(renderer, onProgress) {
     /* el sheriff vivo: malla con pesos, revólver y cinco animaciones */
     try { const Q = S + 'anim/', [mesh, skin, arma, anim, rig, ad, an, ag] = await Promise.all([bin('anim/mesh'), bin('anim/skin'), bin('anim/arma'), bin('anim/anim'), fetch(Q + 'rig.json').then(x => x.json()), loadTex(Q + 'a_diff.jpg', true), loadTex(Q + 'a_nor.jpg'), loadTex(Q + 'arma_diff.jpg', true)]); A.sheriff.anim = { mesh, skin, arma, anim, rig, tex: { d: ad, n: an, g: ag } }; } catch (e) { console.warn('sheriff animado', e); } })().catch(e => console.warn('sheriff', e)));
   A.fotos = {}; for (const k of ['joven', 'familia', 'celda']) jobs.push(new Promise((res) => { const im = new Image(); im.onload = () => { A.fotos[k] = im; tick(); res(); }; im.onerror = () => { tick(); res(); }; im.src = 'assets/fotos/' + k + '.jpg'; }));
-  for (const k of PROPS) jobs.push((async () => { const [d, nr, r, buf] = await Promise.all([loadTex('assets/props/' + k + '_diff.jpg', true), loadTex('assets/props/' + k + '_nor.jpg'), loadTex('assets/props/' + k + '_rough.jpg'), fetch('assets/props/' + k + '.bin').then(x => { tick(); return x.ok ? x.arrayBuffer() : null; })]);
+  for (const k of PROPS) jobs.push((async () => { const [d, nr, r, buf] = await Promise.all([loadTex('assets/props/' + k + '_diff.jpg', true), k === 'fusible' ? null : loadTex('assets/props/' + k + '_nor.jpg'), k === 'fusible' ? null : loadTex('assets/props/' + k + '_rough.jpg'), fetch('assets/props/' + k + '.bin').then(x => { tick(); return x.ok ? x.arrayBuffer() : null; })]);
     if (!buf || !d) { console.warn('prop', k, 'no cargado'); return; } for (const t of [d, nr, r]) if (t) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; A.props[k] = { buf, tex: { d, n: nr, r } }; })());
   await Promise.all(jobs);
 }
@@ -115,7 +116,22 @@ export function parts(name) {
 export function scatter(parent, name, list, { fitSize = false, tint, shadow = true } = {}) {
   const ps = parts(name); if (!ps.length || !list.length) return; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
   ps.forEach((pt, k) => { const mine = list.filter((_, i) => i % ps.length === k); if (!mine.length) return; let material = pt.mat; if (tint !== undefined) { material = pt.mat.clone(); material.color.multiply(new THREE.Color(tint)); }
+
     const im = new THREE.InstancedMesh(pt.geo, material, mine.length), big = Math.max(pt.size.x, pt.size.y, pt.size.z);
+    mine.sort((a, b) => a.z - b.z);
     mine.forEach((it, i) => { e.set(it.rx || 0, it.ry || 0, it.rz || 0); m.compose(p.set(it.x, it.y, it.z), q.setFromEuler(e), sc.setScalar(fitSize ? (it.s || 1) / big : (it.s || 1))); im.setMatrixAt(i, m); });
-    im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; parent.add(im); });
+    // Una sola tirada por pieza. Deslizar el tramo de matrices solo cuando cambia una planta.
+    const all = im.instanceMatrix.array.slice();
+    let start = 0, end = 0;
+    im.userData.windowZ = z => {
+      const was = start, last = end;
+      while (start < mine.length && mine[start].z < z - 38) start++;
+      while (end < mine.length && mine[end].z < z + 6) end++;
+      if (start === was && end === last) return;
+      im.count = end - start;
+      im.instanceMatrix.array.set(all.subarray(start * 16, end * 16));
+      im.instanceMatrix.needsUpdate = true;
+    };
+    im.count = 0; im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; parent.add(im);
+  });
 }

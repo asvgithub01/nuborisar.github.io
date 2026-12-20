@@ -14,7 +14,7 @@ const FinalShader = {
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float r2=dot(c,c);
       if(uGlitch>0.0){ float b=floor(uv.y*24.0); float o=(h(vec2(b,floor(uTime*30.0)))-0.5)*uGlitch*0.12; if(h(vec2(b*3.1,floor(uTime*18.0)))>0.6) uv.x+=o; }
-      float ca=(0.0025+uFear*0.004+uDamage*0.006)*(0.3+r2*4.0);
+      float ca=(0.0011+uFear*0.004+uDamage*0.006)*(0.3+r2*4.0);
       vec3 col=vec3(texture2D(tDiffuse,uv+c*ca).r, texture2D(tDiffuse,uv).g, texture2D(tDiffuse,uv-c*ca).b);
       float g=h(uv*vec2(1920.0,1080.0)+fract(uTime)*91.7)-0.5;
       if(uNV>0.5){
@@ -25,13 +25,13 @@ const FinalShader = {
         col=mix(nv, vec3(1.0,0.08,0.05)*(0.6+red), red);
         col*=smoothstep(0.62,0.18,r2*1.6);
       } else {
-        col+=g*(0.055+uFear*0.04);
+        col+=g*(0.026+uFear*0.035);
         float lum=dot(col,vec3(0.3,0.59,0.11)); col=mix(vec3(lum),col,1.0-uFear*0.35);
       }
       float vig=smoothstep(0.85,0.2,r2*(1.9+uFear*1.2));
       col*=mix(1.0,vig,0.9);
       col=mix(col, vec3(0.45,0.0,0.0), uDamage*smoothstep(0.05,0.5,r2)*0.9);
-      if(uSelfie>0.5){ col*=0.92+0.08*sin(uv.y*700.0); }
+      if(uSelfie>0.5){ col*=0.967+0.033*sin(uv.y*700.0); }
       col*=1.0-uFade;
       gl_FragColor=vec4(col,1.0);
     }`

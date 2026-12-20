@@ -4,7 +4,7 @@
 // Las puntuaciones y los logros se guardan en el navegador: edlt_puntos y edlt_logros.
 const KP = 'edlt_puntos', KL = 'edlt_logros', KM = 'edlt_muertes', $ = (id) => document.getElementById(id);
 const DIFS = ['FÁCIL', 'NORMAL', 'DIFÍCIL', 'MUY DIFÍCIL'], MULT = [1, 1.3, 1.7, 2.2];
-const FIN = { publicar: ['VIRAL', 5000], sellar: ['SILENCIO', 4000], infectado: ['PACIENTE CERO', 2500] };
+const FIN = { oscuras:['A OSCURAS',4800], prueba:['PRUEBA DE VIDA',4800], publicar: ['VIRAL', 5000], sellar: ['SILENCIO', 4000], infectado: ['PACIENTE CERO', 2500] };
 const ARMAS = { hacha: 'Hacha', pistola: 'Revólver', escopeta: 'Escopeta', piedra: 'Piedras', spray: 'Espray', bengala: 'Bengalas' };
 const MODOS = { tiro: 'a tiros', hacha: 'con el hacha', trampa: 'con trampas', bomba: 'con dinamita' };
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
@@ -45,18 +45,27 @@ export function setupScore(G) {
   /* partida nueva: contador a cero; los objetos que la dificultad quita del mapa no cuentan como recogidos ni como total */
   G.statBegin = () => { delete G.flags.st; st().fuera = picks().filter((i) => G.taken.has(i.id)).map((i) => i.id); };
   { const k0 = G.onKill; G.onKill = (by) => { const s = st(); s.por[by] = (s.por[by] || 0) + 1; if (k0) k0(by); }; }
-  { const a0 = G.player.attack; G.player.attack = (...a) => { const w = G.player.weapon; if (w && G.state === 'play') { const s = st(); s.arma[w] = (s.arma[w] || 0) + 1; } return a0(...a); }; }
-  let cazando = false; G.updaters.add((dt) => { if (G.state !== 'play') return; const s = st(); s.t += dt; const h = !!G.enemies.hunting; if (h && !cazando) s.cazas++; cazando = h; });
+  { const a0 = G.player.attack; G.player.attack = (...a) => { const w = G.player.weapon; if (w && G.state === 'play' && !G.twist?.locked) { const s = st(); s.arma[w] = (s.arma[w] || 0) + 1; } return a0(...a); }; }
+  let cazando = false; G.updaters.add(G.scoreTick = (dt) => { if (G.state !== 'play') return; const s = st(); s.t += dt; const h = !!G.enemies.hunting; if (h && !cazando) s.cazas++; cazando = h; });
   const muertes = () => { const m = get(KM, {}); return m.run === st().run ? m.n | 0 : 0; };
 
   // resumen de la partida tal como está ahora mismo
-  const resumen = (fin) => { const s = st(), fuera = new Set(Array.isArray(s.fuera) ? s.fuera : []), P = picks().filter((i) => !fuera.has(i.id)), puestas = new Set(G.world.inter.filter((i) => i.kind === 'note').map((i) => i.note)), leidas = new Set(G.notesRead);
+  // Solo datos simples cruzan la sima: no conservar referencias a la escena anterior.
+  G.scoreMap = () => {
+    const fuera = new Set(Array.isArray(st().fuera) ? st().fuera : []);
+    const items = picks().filter(i => !fuera.has(i.id));
+    return { notas: G.world.inter.filter(i => i.kind === 'note').map(i => i.note),
+      recogidos: items.filter(i => G.taken.has(i.id)).length, total: items.length };
+  };
+  const resumen = (fin) => {
+    const s = st(), prev = s.mina, actual = G.scoreMap();
+    const puestas = new Set([...(prev?.notas || []), ...actual.notas]), leidas = new Set(G.notesRead);
     const r = { v: 1, d: Date.now(), fin, dif: G.flags.diff | 0, sinArmas: !!G.flags.noArms, t: s.t, muertos: Object.values(s.por).reduce((a, b) => a + b, 0), por: { ...s.por }, trampas: s.trampas | 0, arma: { ...s.arma },
-      notas: [leidas.size, new Set([...puestas, ...leidas]).size], objetos: [P.filter((i) => G.taken.has(i.id)).length, P.length], vlogs: G.vlogs | 0, mordiscos: G.player.bites | 0, muertes: muertes(), guardados: s.guardados | 0, cazas: s.cazas | 0, sheriff: !!G.flags.sheriff, prueba: !!G.test };
+      notas: [leidas.size, new Set([...puestas, ...leidas]).size], objetos: [actual.recogidos + (prev?.recogidos || 0), actual.total + (prev?.total || 0)], vlogs: G.vlogs | 0, mordiscos: G.player.bites | 0, muertes: muertes(), guardados: s.guardados | 0, cazas: s.cazas | 0, sheriff: !!G.flags.sheriff, prueba: !!G.test };
     /* puntos: lo conseguido, por la dificultad */
     const L = r.lineas = [], add = (t, p) => { if (p) L.push([t, Math.round(p)]); };
     add('Final: ' + FIN[fin][0], FIN[fin][1]); add(`Criaturas muertas (${r.muertos})`, r.muertos * 60); add(`Muertas con trampas (${r.por.trampa || 0})`, (r.por.trampa || 0) * 40);
-    add(`Notas leídas (${r.notas[0]} de ${r.notas[1]})`, r.notas[0] * 120 + (r.notas[0] >= r.notas[1] ? 1000 : 0)); add(`Objetos recogidos (${r.objetos[0]} de ${r.objetos[1]})`, r.objetos[0] * 15); add(`Vídeos grabados (${r.vlogs})`, r.vlogs * 100);
+    add(`Notas leídas (${r.notas[0]} de ${r.notas[1]})`, r.notas[0] * 120 + (r.notas[1] && r.notas[0] >= r.notas[1] ? 1000 : 0)); add(`Objetos recogidos (${r.objetos[0]} de ${r.objetos[1]})`, r.objetos[0] * 15); add(`Vídeos grabados (${r.vlogs})`, r.vlogs * 100);
     add(`Tiempo (${hms(r.t)})`, Math.max(0, Math.min(3000, 3000 - (r.t / 60 - 40) * 40))); add(r.muertes ? `Muertes (${r.muertes})` : 'Sin morir', r.muertes ? -250 * r.muertes : 1500); add('Sin mordiscos', r.mordiscos ? 0 : 500);
     add(r.guardados ? `Partidas guardadas (${r.guardados})` : 'Sin guardar', r.guardados ? -Math.min(1000, 100 * r.guardados) : 750); if (r.sheriff) add('Sobrevivir al sheriff', 400);
     r.base = Math.max(0, L.reduce((a, l) => a + l[1], 0)); r.mult = +(MULT[r.dif] * (r.sinArmas ? 1.2 : 1)).toFixed(2); r.pts = Math.round(r.base * r.mult); r.rango = r.pts >= 20000 ? 'S' : r.pts >= 14000 ? 'A' : r.pts >= 9000 ? 'B' : r.pts >= 5000 ? 'C' : 'D'; return r; };

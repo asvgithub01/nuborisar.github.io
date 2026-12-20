@@ -27,6 +27,25 @@ export function smoothNormals(pos, idx, n) {
 }
 
 
+// Los dos modelos llevan los dedos unidos. Curvamos sólo a partir de los
+// nudillos, en reposo, antes del skinning; la muñeca no cambia de volumen.
+export function curlHand(delta, pos, si, sw, bones, origin, axis, palm) {
+  const d = new THREE.Vector3(...axis).normalize(), n = new THREE.Vector3(...palm);
+  n.addScaledVector(d, -d.dot(n)).normalize();
+  const v = new THREE.Vector3(), base = new THREE.Vector3(...origin);
+  for (let i = 0; i < pos.length / 3; i++) {
+    let w = 0;
+    for (let k = 4*i; k < 4*i+4; k++) if (bones.includes(si[k])) w += sw[k];
+    if (w < 0.01) continue;
+    v.fromArray(pos, 3*i).sub(base);
+    const len = v.dot(d) - 0.079;
+    if (len <= 0) continue;
+    const r = 0.052, a = Math.min(2.4, len / r), depth = v.dot(n);
+    const forward = (r - depth) * Math.sin(a) - len, inward = (r - depth) * (1 - Math.cos(a));
+    v.copy(d).multiplyScalar(forward).addScaledVector(n, inward).multiplyScalar(w).toArray(delta, 3*i);
+  }
+}
+
 export function buildDani(buf, tex, rig, bocaBuf) {
   const { pos, uv, idx, n } = parseMesh(buf); let o = 64 + n * 20 + idx.length * 4;
   const si = new Uint16Array(new Uint8Array(buf.slice(o, o + n * 4))); o += n * 4; const sw = new Float32Array(buf.slice(o, o + n * 16));
@@ -44,6 +63,11 @@ export function buildDani(buf, tex, rig, bocaBuf) {
       const c = Math.exp(-((x - sg * MOUTH[0]) ** 2 + (y - MOUTH[1]) ** 2) / (0.016 * 0.016)) * sm(0.13, 0.18, z); M.sad[i * 3] += sg * 0.002 * c; M.sad[i * 3 + 1] -= 0.0045 * c; M.sad[i * 3 + 2] -= 0.002 * c; } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  for (const [side, sign] of [['R', -1], ['L', 1]]) {
+    const id = RI[MAP['hand' + side]];
+    curlHand(M['grip' + side] = new Float32Array(pos.length), pos, si, sw, [id],
+      RB[id].h, [sign * 0.31, -0.94, 0.18], [-sign, 0, 0]);
+  }
   const names = Object.keys(M); geo.morphAttributes.position = names.map((k) => new THREE.BufferAttribute(M[k], 3)); geo.morphTargetsRelative = true;
   const material = new THREE.MeshStandardMaterial({ map: tex.d, normalMap: tex.n, roughnessMap: tex.r, roughness: 1, metalness: 0 });
   const mesh = new THREE.SkinnedMesh(geo, material); mesh.castShadow = true; mesh.frustumCulled = false; mesh.morphTargetInfluences = names.map(() => 0); mesh.morphTargetDictionary = Object.fromEntries(names.map((k, i) => [k, i]));
@@ -58,20 +82,26 @@ export function buildDani(buf, tex, rig, bocaBuf) {
     const bm = new THREE.SkinnedMesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide })); bm.frustumCulled = false; bm.bind(skel, mesh.bindMatrix); mesh.add(bm); }
   // palo de selfie: sale de la mano y llega hasta la cámara
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 1, 8).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.5, metalness: 0.4 })); stick.frustumCulled = false; stick.visible = false; g.add(stick);
-  const I = mesh.morphTargetInfluences, D = mesh.morphTargetDictionary, av = { g, mesh, bones: B, talk: 0, look: 0, fear: 0, camYaw: 0, mood: 0, walk: 0, wave: 0, reach: null, headYaw: 0 };
+  const I = mesh.morphTargetInfluences, D = mesh.morphTargetDictionary, av = { g, mesh, bones: B, talk: 0, look: 0, fear: 0, camYaw: 0, mood: 0, walk: 0, distance: 0, wave: 0, reach: null, headYaw: 0 };
   let blinkT = 2, blink = 0, dart = 0, dartT = 1, gasp = 0; const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), jawAxis = new THREE.Vector3(...rig.jawAxis).normalize();
   // brazo con dos huesos hacia un punto (coordenadas del modelo): el codo cae hacia abajo, hacia fuera y algo hacia atrás
   const V = (a) => new THREE.Vector3(...a), brv = V(BR), bfv = V(BF), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), ta = new THREE.Vector3(), tb = new THREE.Vector3(), tc = new THREE.Vector3(), td = new THREE.Vector3();
-  const ARM = {}; for (const [L, out] of [['R', 1], ['L', -1]]) { const S = V(J['arm' + L]), E = V(J['fore' + L]), Wr = V(J['hand' + L]), rest = S.clone().addScaledVector(brv, out * 0.075).add(v1.set(0, -0.5, 0.07)); ARM[L] = { S, Wr, out, rest, a: S.distanceTo(E), b: E.distanceTo(Wr), u0: E.clone().sub(S).normalize(), f0: Wr.clone().sub(E).normalize(), up: B['arm' + L], fo: B['fore' + L], hand: B['hand' + L], t: rest.clone(), goal: rest.clone() }; }
+  const ARM = {}; for (const [L, out] of [['R', 1], ['L', -1]]) { const S = V(J['arm' + L]), E = V(J['fore' + L]), Wr = V(J['hand' + L]), rest = S.clone().addScaledVector(brv, out * 0.082).add(v1.set(0, -0.518, 0.036)); ARM[L] = { S, Wr, out, rest, a: S.distanceTo(E), b: E.distanceTo(Wr), u0: E.clone().sub(S).normalize(), f0: Wr.clone().sub(E).normalize(), up: B['arm' + L], fo: B['fore' + L], hand: B['hand' + L], t: rest.clone(), goal: rest.clone() }; }
   av.arms = ARM;
   const armIK = (A, dt) => { A.t.lerp(A.goal, Math.min(1, dt * 7));
     chest.getWorldQuaternion(qp); mesh.getWorldQuaternion(qa); qp.premultiply(qa.invert());                                             // giro del pecho en coordenadas del modelo
     ta.copy(A.t).sub(A.S); const d = Math.min(ta.length(), (A.a + A.b) * 0.985), dir = ta.normalize(), ca = THREE.MathUtils.clamp((A.a * A.a + d * d - A.b * A.b) / (2 * A.a * d), -1, 1);
-    tb.set(0, -1, 0).addScaledVector(brv, 0.7 * A.out).addScaledVector(bfv, -0.45); tb.addScaledVector(dir, -tb.dot(dir)).normalize();          // hacia dónde cae el codo
+    tb.set(0, -1, 0).addScaledVector(brv, 0.34 * A.out).addScaledVector(bfv, -0.78); tb.addScaledVector(dir, -tb.dot(dir)).normalize();          // hacia dónde cae el codo
     tc.copy(dir).multiplyScalar(ca).addScaledVector(tb, Math.sqrt(1 - ca * ca)); qa.setFromUnitVectors(A.u0, tc);                            // hombro -> codo
     td.copy(dir).multiplyScalar(d).addScaledVector(tc, -A.a).normalize().applyQuaternion(qb.copy(qa).invert()); qb.setFromUnitVectors(A.f0, td);   // codo -> muñeca
-    A.up.quaternion.copy(qp).invert().multiply(qa); A.fo.quaternion.copy(qb); };
-  let ph = 0, lastX = null, lastZ = 0, spd = 0; const qc = new THREE.Quaternion(), LEG = {}; for (const L of ['R', 'L']) { const Hp = V(J['upLeg' + L]), K = V(J['leg' + L]), F = V(J['foot' + L]); LEG[L] = { F, off: Hp.clone().sub(V(J.hips)), a: Hp.distanceTo(K), b: K.distanceTo(F), u0: K.clone().sub(Hp).normalize(), l0: F.clone().sub(K).normalize() }; }
+    A.up.quaternion.copy(qp).invert().multiply(qa); A.fo.quaternion.copy(qb);
+    // Muñeca suelta: la mano cuelga en vez de continuar el ángulo del codo.
+    const lag = -A.out * Math.cos(ph - 0.64);
+    ta.set(-0.31 * A.out, -0.94, 0.18).normalize();
+    tb.set(0.048 * A.out, -1, 0.08 + 0.32 * lag).normalize().applyQuaternion(qp.copy(qa).multiply(qb).invert());
+    A.hand.quaternion.identity().slerp(qp.setFromUnitVectors(ta, tb), A.relax);
+  };
+  let ph = 0; const qc = new THREE.Quaternion(), LEG = {}; for (const L of ['R', 'L']) { const Hp = V(J['upLeg' + L]), K = V(J['leg' + L]), F = V(J['foot' + L]); LEG[L] = { F, off: Hp.clone().sub(V(J.hips)), a: Hp.distanceTo(K), b: K.distanceTo(F), u0: K.clone().sub(Hp).normalize(), l0: F.clone().sub(K).normalize() }; }
   // sangre encima según lo que lleva pasado (k de 0 a 1): manchas pintadas en la textura sobre la cara, los brazos y sobre todo la ropa (camiseta y pantalón)
   let goreK = -1, goreTex = null;
   av.setGore = (k) => { k = Math.round(Math.min(1, Math.max(0, k)) * 10) / 10; if (k === goreK) return; goreK = k; if (!k) { material.map = tex.d; return; }
@@ -84,34 +114,52 @@ export function buildDani(buf, tex, rig, bocaBuf) {
     if (goreTex) goreTex.dispose(); goreTex = new THREE.CanvasTexture(c2); goreTex.colorSpace = tex.d.colorSpace; goreTex.flipY = tex.d.flipY; goreTex.wrapS = tex.d.wrapS; goreTex.wrapT = tex.d.wrapT; goreTex.anisotropy = tex.d.anisotropy; material.map = goreTex; };
   av.tick = (dt, time) => {
     const m = av.mood, tremble = m * (Math.sin(time * 37) * 0.5 + Math.sin(time * 23.3) * 0.5);
-    // andar: cada pie se apoya en un punto del suelo y el cuerpo avanza sobre él (dos huesos hacia el tobillo), al ritmo de la velocidad real
-    { const wk = av.walk, gx = g.position.x, gz = g.position.z; let v = 0; if (lastX !== null && dt > 1e-4) v = Math.hypot(gx - lastX, gz - lastZ) / dt; lastX = gx; lastZ = gz; spd += ((v > 0.15 ? Math.min(v, 4) : 1.15 * wk) / SCALE - spd) * Math.min(1, dt * 6);
-      // de pie: las piernas se juntan un poco (el modelo viene con ellas abiertas); con miedo se encoge: baja la cadera y dobla las rodillas
-      const crouch = 0.045 * m, stride = THREE.MathUtils.clamp(0.44 + 0.2 * spd, 0.35, 0.9); ph += dt * spd * 0.6 / stride * 6.2832;
-      const LL = LEG.R.a + LEG.R.b, drop = LL - Math.sqrt(LL * LL - stride * stride * 0.25), upd = Math.cos(ph * 2 + 2.513);
-      hips.position.set(J.hips[0] - 0.02 * Math.sin(ph - 0.31) * wk, J.hips[1] - 0.012 - crouch - (0.01 + drop * (0.775 - 0.225 * upd)) * wk + tremble * 0.0015, J.hips[2]); hips.rotation.set(0.05 * m, Math.sin(ph) * 0.09 * wk, Math.cos(ph) * 0.035 * wk);
-      for (const L of ['R', 'L']) { const G2 = LEG[L], u = ((ph / 6.2832 + (L === 'R' ? 0 : 0.5)) % 1 + 1) % 1; let fz, lift = 0; if (u < 0.6) fz = 1 - 2 * u / 0.6; else { const t = (u - 0.6) / 0.4, e = t * t * (3 - 2 * t); fz = -1 + 2 * e; lift = Math.sin(Math.PI * t); }
-        ta.copy(G2.off).applyQuaternion(hips.quaternion).add(hips.position);                                                    // cadera
-        tb.copy(G2.F).addScaledVector(brv, (L === 'R' ? -1 : 1) * 0.06).addScaledVector(bfv, fz * stride * 0.5 * wk); tb.y += lift * 0.1 * wk + Math.max(0, -fz - 0.55) * 0.06 * wk;   // tobillo
+    // La distancia manda: 1,22 m por ciclo completo, con un 60 % de apoyo por pie.
+    // El tobillo retrocede exactamente lo que avanza la raíz durante el contacto.
+    { const wk = av.walk, cycle = 1.22 / SCALE, support = 0.60, stride = cycle * support;
+      ph = 2 * Math.PI * av.distance / 1.22;
+      const weight = Math.sin(ph - 0.32), twist = Math.cos(ph - 0.32);
+      const dip = 0.5 + 0.5 * Math.cos(2 * (ph - 0.32));
+      hips.position.set(J.hips[0] - 0.032 * weight * wk,
+        J.hips[1] - 0.012 - 0.045 * m - (0.008 + 0.043 * dip) * wk + tremble * 0.0015, J.hips[2]);
+      hips.rotation.set(0.05 * m, twist * 0.11 * wk, -weight * 0.036 * wk);
+      for (const L of ['R', 'L']) {
+        const G2 = LEG[L], u = (ph / (2 * Math.PI) + (L === 'R' ? 0 : 0.5)) % 1;
+        const t = Math.max(0, (u - support) / (1 - support)), swing = t * t * (3 - 2 * t);
+        const fz = stride * 0.5 - cycle * (u - swing);
+        // Primero rueda el talón, luego despega la punta. Al aterrizar se invierte el giro.
+        const toe = sm(0.43, 0.64, u) * (1 - sm(0.64, 0.86, u));
+        const heel = 1 - sm(0, 0.095, u) + sm(0.85, 1, u);
+        const roll = 0.5 * toe - 0.17 * heel;
+        const lift = 0.063 * toe + 0.014 * heel + 0.079 * Math.sin(Math.PI * t) ** 2;
+        ta.copy(G2.off).applyQuaternion(hips.quaternion).add(hips.position);
+        tb.copy(G2.F);
+        tb.x = (L === 'R' ? -1 : 1) * (0.117 - 0.032 * wk);
+        tb.z = 0.08 + (fz + 0.048 * toe) * wk;
+        tb.y += lift * wk;
         td.copy(tb).sub(ta); let d = td.length(); const max = (G2.a + G2.b) * 0.995; if (d > max) d = max; td.normalize(); const ca = THREE.MathUtils.clamp((G2.a * G2.a + d * d - G2.b * G2.b) / (2 * G2.a * d), -1, 1);
         tc.copy(bfv).addScaledVector(td, -bfv.dot(td)).normalize(); tc.multiplyScalar(Math.sqrt(1 - ca * ca)).addScaledVector(td, ca);       // muslo
         td.multiplyScalar(d).addScaledVector(tc, -G2.a).normalize();                                                                // espinilla
-        qa.setFromUnitVectors(G2.u0, tc); qb.setFromUnitVectors(G2.l0, td); qc.setFromAxisAngle(brv, (lift * 0.35 + Math.max(0, -fz - 0.35) * 0.8 - Math.max(0, fz - 0.55) * 0.75) * wk);
+        qa.setFromUnitVectors(G2.u0, tc); qb.setFromUnitVectors(G2.l0, td); qc.setFromAxisAngle(brv, -roll * wk);
         B['upLeg' + L].quaternion.copy(hips.quaternion).invert().multiply(qa); B['leg' + L].quaternion.copy(qa).invert().multiply(qb); B['foot' + L].quaternion.copy(qb).invert().multiply(qc); } }
     // respiración: con miedo, rápida y entrecortada; de vez en cuando da un respingo
     gasp = Math.max(0, gasp - dt * 2.2); if (m > 0.5 && Math.random() < dt * 0.22) gasp = 1;
     const br = Math.sin(time * (1.6 + m * 5.5)); av.mood += (Math.max(av.fear, av.base || 0) - av.mood) * Math.min(1, dt * 3);
-    chest.rotation.set(m * 0.13 + br * (0.012 + 0.022 * m) - gasp * 0.05 + tremble * 0.006 + (0.085 + 0.014 * Math.cos(ph * 2 + 3.4)) * av.walk, Math.sin(time * 0.7) * 0.03 - Math.sin(ph) * 0.15 * av.walk, -Math.cos(ph) * 0.045 * av.walk + tremble * 0.004);
+    chest.rotation.set(m * 0.13 + br * (0.012 + 0.022 * m) - gasp * 0.05 + tremble * 0.006 + (0.085 + 0.014 * Math.cos(ph * 2 + 3.4)) * av.walk, Math.sin(time * 0.7) * 0.03 - Math.cos(ph - 0.32) * 0.19 * av.walk, Math.sin(ph - 0.32) * 0.025 * av.walk + tremble * 0.004);
     // la mirada se le va a los lados cada poco cuando tiene miedo (golpes secos de cabeza, no un vaivén)
     dartT -= dt; if (dartT < 0) { dartT = m > 0.4 ? 0.5 + Math.random() * 1.3 : 3; dart = m > 0.4 ? (Math.random() - 0.5) * 0.9 * m : 0; }
     av.dartNow = (av.dartNow || 0) + (dart - (av.dartNow || 0)) * Math.min(1, dt * 11);
-    head.rotation.set(-0.06 * av.walk - 0.1 * m + gasp * 0.07 + Math.sin(time * 2.1) * 0.035 * (1 - m) + av.talk * Math.sin(time * 9) * 0.03 + tremble * 0.016, THREE.MathUtils.clamp(Math.sin(time * 1.3) * 0.07 * (1 - m) + av.dartNow * (1 - Math.min(1, Math.abs(av.look))) + av.look * 0.85 + av.camYaw + av.headYaw + Math.sin(ph) * 0.07 * av.walk, -1.05, 1.05), Math.sin(time * 0.9) * 0.03 + Math.cos(ph) * 0.02 * av.walk + tremble * 0.008);
+    head.rotation.set(-0.06 * av.walk - 0.1 * m + gasp * 0.07 + Math.sin(time * 2.1) * 0.035 * (1 - m) + av.talk * Math.sin(time * 9) * 0.03 + tremble * 0.016, THREE.MathUtils.clamp(Math.sin(time * 1.3) * 0.07 * (1 - m) + av.dartNow * (1 - Math.min(1, Math.abs(av.look))) + av.look * 0.85 + av.camYaw + av.headYaw + Math.cos(ph - 0.32) * 0.08 * av.walk, -1.05, 1.05), Math.sin(time * 0.9) * 0.03 + Math.cos(ph) * 0.02 * av.walk + tremble * 0.008);
     // brazos: el del palo de selfie se estira hacia la cámara; el otro saluda o gesticula al hablar. Con miedo se agarra a la correa de la mochila, encogido
     for (const L of ['R', 'L']) { const A = ARM[L], holds = av.reach && av.reach.side === L;
+      const relaxed = !holds && !(L === 'R' && (av.wave || av.talk)) && m < 0.2;
+      A.relax = (A.relax ?? 1) + ((relaxed ? 1 : 0) - (A.relax ?? 1)) * Math.min(1, dt * 10);
+      I[D['grip' + L]] = 0.86 * A.relax;
       if (holds) A.goal.copy(av.reach.target);
       else if (av.wave > 0 && L === 'R') { A.goal.copy(A.S).addScaledVector(brv, A.out * (0.16 + 0.07 * Math.sin(time * 9))).addScaledVector(bfv, 0.2); A.goal.y += 0.08; }
       else if (L === 'R' && av.talk > 0 && m < 0.4 && Math.sin(time * 0.9 + 1) > -0.2) { A.goal.copy(A.S).addScaledVector(brv, A.out * (0.1 + 0.05 * Math.sin(time * 2.3))).addScaledVector(bfv, 0.26); A.goal.y += -0.24 + 0.06 * Math.sin(time * 3.1); }
-      else { A.goal.copy(A.rest).addScaledVector(bfv, Math.sin(ph + (L === 'R' ? Math.PI : 0)) * 0.14 * av.walk); if (m > 0.02) { v1.copy(A.S).addScaledVector(brv, -A.out * 0.07).addScaledVector(bfv, 0.16); v1.y -= 0.13 - tremble * 0.006; A.goal.lerp(v1, m); } }
+      else { A.goal.copy(A.rest).addScaledVector(bfv, -A.out * Math.cos(ph + 0.29) * 0.176 * av.walk);
+        A.goal.y += av.walk * (0.005 + 0.031 * Math.cos(ph + 0.29) ** 2); if (m > 0.02) { v1.copy(A.S).addScaledVector(brv, -A.out * 0.07).addScaledVector(bfv, 0.16); v1.y -= 0.13 - tremble * 0.006; A.goal.lerp(v1, m); } }
       armIK(A, dt); }
     blinkT -= dt; if (blinkT < 0) { blinkT = (m > 0.4 ? 0.7 : 2.4) + Math.random() * (m > 0.4 ? 1.6 : 2.6); blink = 0.16; } blink = Math.max(0, blink - dt);
     // boca: al hablar se abre y se cierra; con miedo se queda entreabierta, jadeando y con el labio temblando

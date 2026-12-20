@@ -17,9 +17,12 @@ export function initTouch(G, inp) {
   const enable = () => {
     if (on) return; on = true; G.touch = true; document.body.classList.add('touch');
     $('skip').textContent = 'TOCA AQUÍ PARA SALTAR'; $('rhint').textContent = 'TOCA PARA CERRAR';
-    for (const k of document.querySelectorAll('.keys')) k.innerHTML = k.closest('#inv') ? '<button class="sbtn" id="tinvclose">CERRAR MOCHILA</button>' : 'Palanca izquierda: moverse (al fondo, correr) · Arrastra por la derecha: mirar<br>Los botones de la pantalla hacen el resto. Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.';
+    for (const k of document.querySelectorAll('.keys')) if (!G.moon || !k.closest('#pause')) k.innerHTML = k.closest('#inv') ? '<button class="sbtn" id="tinvclose">CERRAR MOCHILA</button>' : 'Palanca izquierda: moverse (al fondo, correr) · Arrastra por la derecha: mirar<br>Los botones de la pantalla hacen el resto. Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.';
     $('tinvclose').onclick = () => key('Tab');
   };
+  // En un móvil, aplicar la maquetación antes de la primera pulsación:
+  // cambiar textos en touchstart desplaza NUEVA PARTIDA bajo el dedo.
+  if (navigator.maxTouchPoints && matchMedia('(pointer: coarse)').matches) enable();
   addEventListener('touchstart', enable, { passive: true, capture: true });
 
   const setMove = (x, y) => { // x derecha, y adelante, en -1..1
@@ -44,20 +47,33 @@ export function initTouch(G, inp) {
   const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === moveId) { moveId = null; stick.classList.remove('on'); setMove(0, 0); } else if (t.identifier === lookId) lookId = null; } };
   cv.addEventListener('touchend', end); cv.addEventListener('touchcancel', end);
 
+  let holdUse = null;
   // botones
   root.addEventListener('touchstart', (e) => {
     const b = e.target.closest('button'); if (!b) return; e.preventDefault(); b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 140);
+    if (G.twist?.locked && !['Escape','KeyC'].includes(b.dataset.k)) return;
+    if (b.id==='tuse' && G.player.target?.kind==='descent'){
+      holdUse=e.changedTouches[0].identifier;
+      dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));return;
+    }
     if (b.dataset.k) key(b.dataset.k);
     else if (b.id === 'tatk') { if (playing()) G.player.attack(); }
     else if (b.id === 'tweapon') { const P = G.player, have = ['hacha', 'pistola', 'escopeta', 'spray', 'piedra', 'bengala'].filter((w) => G.inv.has(w)); if (!have.length) return G.toast('No llevas armas'); const w = have[(have.indexOf(P.weapon) + 1) % have.length]; P.equip(w); }
   }, { passive: false });
+  const releaseUse=e=>{
+    if(holdUse===null||![...e.changedTouches].some(t=>t.identifier===holdUse))return;
+    holdUse=null;dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE'}));
+  };
+  root.addEventListener('touchend',releaseUse);root.addEventListener('touchcancel',releaseUse);
   $('skip').addEventListener('touchstart', (e) => { e.preventDefault(); key('Enter'); }, { passive: false });
   $('reader').addEventListener('click', () => { if (on) key('KeyE'); });
 
   // visible solo jugando; el botón USAR se ilumina cuando hay algo delante
   setInterval(() => {
     if (!on) return; const p = playing(); root.classList.toggle('hide', !p); if (!p && moveId !== null) { moveId = null; lookId = null; stick.classList.remove('on'); setMove(0, 0); }
-    if (p) { $('tuse').classList.toggle('hot', !!G.player.target); $('tcrouch').classList.toggle('hot', !!G.player.crouch); }
+    if (p) {
+      root.classList.toggle('ambush',!!G.twist?.locked);
+      $('tuse').classList.toggle('hot', !!G.player.target); $('tcrouch').classList.toggle('hot', !!G.player.crouch); }
   }, 120);
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { A, mat, scatter, canvasTex } from './assets.js';
+import { branchTex, pineGeo } from './pines.js';
+import { A, mat, scatter, canvasTex, glowTex } from './assets.js';
 import { makeCreature } from './enemies.js';
 import { buildDani, BODY_YAW } from './dani.js';
 import { endingText } from './story.js';
@@ -10,40 +10,26 @@ import { wait, mulberry, fbm } from './util.js';
 const $ = (id) => document.getElementById(id);
 
 
-// rama de conífera pintada: eje, ramillas alternas y agujas, con transparencia
-function branchTex() {
-  const t = canvasTex(256, 512, (g, w, h) => { const r = mulberry(3); g.lineCap = 'round';
-    const needles = (x0, y0, x1, y1, n, len) => { for (let i = 0; i < n; i++) { const k = i / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k, a = Math.atan2(y1 - y0, x1 - x0) + (i % 2 ? 1 : -1) * (0.45 + r() * 0.5), l = len * (0.6 + r() * 0.6);
-      g.strokeStyle = 'hsl(' + (95 + r() * 45) + ',' + (32 + r() * 25) + '%,' + (12 + r() * 20) + '%)'; g.lineWidth = 1.6 + r() * 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } };
-    for (let i = 0; i < 15; i++) { const k = i / 14, y = h - 14 - k * (h - 50), len = (1 - k * 0.78) * 112, sd = i % 2 ? 1 : -1; for (const s2 of [sd, -sd * 0.8]) { const x1 = w / 2 + s2 * len, y1 = y - len * 0.62 - 6;
-      g.strokeStyle = '#2a1d12'; g.lineWidth = 3; g.beginPath(); g.moveTo(w / 2, y); g.lineTo(x1, y1); g.stroke(); needles(w / 2, y, x1, y1, 34, 17); } }
-    g.strokeStyle = '#2a1d12'; g.lineWidth = 5; g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 20); g.stroke(); needles(w / 2, h - 10, w / 2, 14, 90, 20); });
-  t.anisotropy = 8; return t;
-}
-// conífera: tronco que se afina y pisos de ramas (dos láminas cruzadas por rama) que caen más cuanto más abajo
-function pineGeo(rng) {
-  const H = 14 + rng() * 6, trunk = new THREE.CylinderGeometry(0.05, 0.24 + rng() * 0.1, H, 8, 8); trunk.translate(0, H / 2, 0); const tp = trunk.attributes.position, bend = (rng() - 0.5) * 0.5;
-  for (let i = 0; i < tp.count; i++) tp.setX(i, tp.getX(i) + Math.sin(tp.getY(i) / H * Math.PI) * bend); trunk.computeVertexNormals();
-  const cards = []; let y = H * (0.3 + rng() * 0.1);
-  while (y < H * 0.985) { const t = y / H, L = (1 - t) * (3.0 + rng() * 0.8) + 0.45, n = 5 + (rng() * 3 | 0), a0 = rng() * 6.28;
-    for (let k = 0; k < n; k++) { const az = a0 + k / n * 6.283 + (rng() - 0.5) * 0.5, l = L * (0.75 + rng() * 0.4), droop = 0.15 + 0.5 * (1 - t) + (rng() - 0.5) * 0.25;
-      for (const flat of [1, 0]) { const c = new THREE.PlaneGeometry(l * (flat ? 0.62 : 0.4), l, 1, 3); c.translate(0, l / 2, 0); const p = c.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) / l; p.setZ(i, p.getZ(i) + v * v * l * 0.16); }
-        if (!flat) c.rotateY(Math.PI / 2); c.rotateX(Math.PI / 2 + droop); c.rotateY(az); c.translate(Math.sin(y / H * Math.PI) * bend, y + (rng() - 0.5) * 0.25, 0); cards.push(c); } }
-    y += 0.5 + 0.55 * (1 - t) + rng() * 0.2; }
-  const leaf = mergeGeometries(cards), lp = leaf.attributes.position, ln = leaf.attributes.normal; for (let i = 0; i < lp.count; i++) { const x = lp.getX(i), z = lp.getZ(i), l = Math.hypot(x * 0.45, 1, z * 0.45); ln.setXYZ(i, x * 0.45 / l, 1 / l, z * 0.45 / l); }
-  return { trunk, leaf };
-}
-
 function buildForest() {
-  const s = new THREE.Scene(); s.fog = new THREE.FogExp2(0x2a2a38, 0.03); const gy = (x, z) => (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6) + (fbm(x * 0.4 + 9, z * 0.4) - 0.5) * 0.25 * Math.min(1, Math.abs(x) / 2.5);
+  const s = new THREE.Scene(); s.fog = new THREE.FogExp2(0x6e6470, 0.038); const gy = (x, z) => (fbm(x * 0.05, z * 0.05) - 0.5) * 3 * Math.min(1, Math.abs(x) / 6) + (fbm(x * 0.4 + 9, z * 0.4) - 0.5) * 0.25 * Math.min(1, Math.abs(x) / 2.5);
   const sky = new THREE.SphereGeometry(280, 24, 16), col = [], c = new THREE.Color(), p = sky.attributes.position; for (let i = 0; i < p.count; i++) { const h = p.getY(i) / 280; h < 0.12 ? c.setRGB(1.0, 0.46, 0.17).lerp(new THREE.Color(0.24, 0.24, 0.48), Math.max(0, h) / 0.12) : c.setRGB(0.24, 0.24, 0.48).lerp(new THREE.Color(0.02, 0.03, 0.08), Math.min(1, (h - 0.12) / 0.5)); col.push(c.r, c.g, c.b); }
   sky.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); s.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
-  s.add(new THREE.HemisphereLight(0x8090c0, 0x2a2014, 3.3)); const sun = new THREE.DirectionalLight(0xffa25a, 4.4); sun.position.set(-14, 9, -22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.far = 90; sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.04; s.add(sun, sun.target); s.userData.sun = sun;
+  // Crestas a contraluz: el bosque no termina en una línea recta al fondo del sendero.
+  for (let k = 0; k < 3; k++) {
+    const ridge = new THREE.PlaneGeometry(260, 32, 512, 1), v = ridge.attributes.position;
+    for (let i = 0; i <= 512; i++) {
+      const x = v.getX(i);
+      v.setY(i, 3 - k * 1.8 + fbm(x * 0.032, 90 + k, 6) * (15 - 3 * k) + fbm(x, k) * 1.4);
+    }
+    const hill = new THREE.Mesh(ridge, new THREE.MeshBasicMaterial({ color: [0xba8581, 0x916e75, 0x706474][k], fog: false }));
+    hill.position.z = -87 + k * 19; s.add(hill);
+  }
+  s.add(new THREE.HemisphereLight(0xa7bbe0, 0x50342b, 2.3)); const sun = new THREE.DirectionalLight(0xffb372, 3.6); sun.position.set(-14, 9, -22); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -20; sc.right = 20; sc.top = 20; sc.bottom = -20; sc.far = 90; sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.04; s.add(sun, sun.target); s.userData.sun = sun;
   const gg = new THREE.PlaneGeometry(240, 240, 160, 160); gg.rotateX(-Math.PI / 2); const gp = gg.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, gy(gp.getX(i), gp.getZ(i))); gg.computeVertexNormals();
   const gm = mat(A.tex.forest_floor && A.tex.forest_floor.d ? 'forest_floor' : 'forest_leaves_02', 70, 70); const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = true; s.add(ground);
   // sendero de tierra pisada por donde sube Dani, fundido con el suelo en los bordes
   { const n = 120, pos = [], uv = [], colr = [], idx = [], xs = [-1.7, -0.9, 0.9, 1.7], al = [0, 0.85, 0.85, 0];
-    for (let i = 0; i <= n; i++) { const z = -50 + i * 1.1, wob = Math.sin(z * 0.21) * 0.25; for (let k = 0; k < 4; k++) { const x = xs[k] * (1 + 0.2 * Math.sin(z * 0.5 + k)) + wob; pos.push(x, gy(x, z) + 0.025, z); uv.push(xs[k] * 0.3, z * 0.3); colr.push(0.62, 0.52, 0.42, al[k]); } if (i < n) for (let k = 0; k < 3; k++) { const a = i * 4 + k; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); } }
+    for (let i = 0; i <= n; i++) { const z = -50 + i * 1.1, wob = Math.sin(z * 0.21) * 0.25; for (let k = 0; k < 4; k++) { const x = xs[k] * (1 + 0.2 * Math.sin(z * 0.5 + k)) + wob; pos.push(x, gy(x, z) + 0.025, z); uv.push(xs[k] * 0.3, z * 0.3); colr.push(0.49, 0.37, 0.28, al[k]); } if (i < n) for (let k = 0; k < 3; k++) { const a = i * 4 + k; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); } }
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); pg.setAttribute('color', new THREE.Float32BufferAttribute(colr, 4)); pg.setIndex(idx); pg.computeVertexNormals();
     const pm = new THREE.Mesh(pg, mat('gravel_floor_02', 1, 1, { transparent: true, vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pm.receiveShadow = true; s.add(pm); }
   // árboles: tres coníferas distintas repetidas, más juntas cerca del sendero
@@ -57,12 +43,21 @@ function buildForest() {
     const L = (n, min, max, s0, s1, tilt = 0) => Array.from({ length: n }, () => { const x = (r2() < 0.5 ? -1 : 1) * (min + Math.pow(r2(), 1.5) * (max - min)), z = -38 + r2() * 100; return { x, z, y: gy(x, z) - 0.04, ry: r2() * 6.28, s: s0 + r2() * (s1 - s0), rx: (r2() - 0.5) * tilt, rz: (r2() - 0.5) * tilt }; });
     scatter(s, 'fern_02', L(420, 1.5, 22, 0.9, 1.9)); scatter(s, 'grass_medium_01', L(1100, 1.2, 18, 1.0, 2.2), { shadow: false }); scatter(s, 'shrub_03', L(190, 2.2, 26, 1.2, 2.8));
     scatter(s, 'rock_moss_set_01', L(46, 1.9, 24, 0.5, 2.4, 0.3), { fitSize: true }); scatter(s, 'tree_stump_01', L(14, 2.4, 16, 0.8, 1.3)); scatter(s, 'dead_tree_trunk', L(10, 3, 16, 1.2, 1.9)); scatter(s, 'dry_branches_medium_01', L(60, 1.2, 14, 0.8, 1.5)); }
+  // Sotobosque por bandas: no enviar al GPU las plantas detrás del travelling ni las tapadas por bruma.
+  const bands = s.children.filter(o => o.isInstancedMesh && o.userData.windowZ);
+  s.userData.cull = z => { for (const o of bands) o.userData.windowZ(z); };
+  const shade = glowTex();
+  s.userData.contacts = ['footR', 'footL'].map(key => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.7), new THREE.MeshBasicMaterial({
+      map: shade, color: 0x170c08, transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = 2; s.add(m); return { m, key };
+  });
   // rayos de sol entre los troncos y polvo en suspensión
   { const r3 = mulberry(5), rt = canvasTex(64, 256, (g, w, h) => { for (let i = 0; i < 9; i++) { const x = r3() * w, wd = 3 + r3() * 12, gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.25, 'rgba(255,255,255,' + (0.25 + r3() * 0.5) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x, 0, wd, h); } g.globalCompositeOperation = 'destination-in'; const e2 = g.createLinearGradient(0, 0, w, 0); e2.addColorStop(0, 'rgba(0,0,0,0)'); e2.addColorStop(0.5, 'rgba(0,0,0,1)'); e2.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = e2; g.fillRect(0, 0, w, h); });
     const rm = new THREE.MeshBasicMaterial({ map: rt, color: 0xffb070, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), dir = new THREE.Vector3(-14, 9, -22).normalize(), q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), q1 = new THREE.Quaternion();
     for (let i = 0; i < 14; i++) { const ray = new THREE.Mesh(new THREE.PlaneGeometry(1.2 + r3() * 2, 26), rm); ray.quaternion.copy(q0).multiply(q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (r3() - 0.5) * 1.2)); const x = (r3() < 0.5 ? -1 : 1) * (4 + r3() * 12), z = -30 + r3() * 80; ray.position.set(x, 0, z).addScaledVector(dir, 9); s.add(ray); }
     const n = 900, dp = new Float32Array(n * 3); for (let i = 0; i < n; i++) { dp[i * 3] = (r3() - 0.5) * 16; dp[i * 3 + 1] = 0.2 + r3() * 3.2; dp[i * 3 + 2] = -22 + r3() * 75; } const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-    const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xffc890, size: 0.03, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); dust.frustumCulled = false; s.add(dust); s.userData.dust = dust; }
+    const dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: glowTex(), color: 0xffc890, size: 0.043, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); dust.frustumCulled = false; s.add(dust); s.userData.dust = dust; }
   const fill = new THREE.PointLight(0xdfe6f2, 3.0, 3.5, 1.5); s.add(fill); s.userData.fill = fill; return s;
 }
 
@@ -73,8 +68,8 @@ export function setupCutscenes(G) {
   let sayQ = Promise.resolve(), sayN = 0;
   G.say = (text, o = {}) => { sayN++; const p = sayQ.then(() => say1(text, o)).finally(() => { sayN--; }); sayQ = p.catch(() => { }); return p; };
   const say1 = async (text, { who = 'DANI', whisper = false, hold = 250, pitch, rate } = {}) => {
-    if (G.skip) return; const tok = ++subTok; $('subs').innerHTML = (who ? `<span class="who">${who}:</span>` : '') + text; $('subs').style.opacity = 1; av.talk = 1;
-    await AU.speak(text.replace(/<[^>]+>/g, '').replace(/\([^)]*\)/g, ''), { whisper, ...(pitch ? { pitch } : {}), ...(rate ? { rate } : {}), ...(who === 'SHERIFF' ? { voz: 'sheriff' } : {}) }); av.talk = 0; if (G.skip) return; await wait(hold); if (tok === subTok) $('subs').style.opacity = 0;
+    if (G.skip) return; const tok = ++subTok; $('subs').innerHTML = (who ? `<span class="who">${who}:</span>` : '') + text; $('subs').style.opacity = 1; av.talk = 1; G.speaker = who;
+    await AU.speak(text.replace(/<[^>]+>/g, '').replace(/\([^)]*\)/g, ''), { whisper, ...(pitch ? { pitch } : {}), ...(rate ? { rate } : {}), ...(who === 'SHERIFF' ? { voz: 'sheriff' } : {}) }); av.talk = 0; G.speaker = null; if (G.skip) return; await wait(hold); if (tok === subTok) $('subs').style.opacity = 0;
   };
   G.bark = (text) => { if (sayN >= 2) return; G.say(text, { whisper: true }); };   // si ya hay dos frases esperando, el comentario suelto se pierde: llegaría tarde
   const phoneUI = (on, rec = 'REC', tr = '') => { $('phone').classList.toggle('hide', !on); $('rectxt').textContent = rec; $('phtr').innerHTML = tr; $('chat').innerHTML = ''; };
@@ -83,28 +78,91 @@ export function setupCutscenes(G) {
   // cámara de selfie: delante de la cara, mirando hacia atrás
   const rig = { dist: 0.78, side: 0.1, up: 0.07, shake: 1, drop: 0, pan: 0, third: null };
   function selfieCam(time) {
-    av.head(v1); if (rig.third) { cam.position.copy(rig.third); cam.lookAt(v1.x, v1.y - 0.55, v1.z); cam.updateMatrixWorld(true); av.stick(null); return; } const ry = av.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
+    av.head(v1); if (rig.third) { cam.position.copy(rig.third); cam.lookAt(0, 1.06, 5.65); cam.updateMatrixWorld(true); av.stick(null); return; } const ry = av.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
     cam.position.set(v1.x + fx * rig.dist + fz * rig.side + Math.sin(time * 1.7) * 0.012 * rig.shake, v1.y + rig.up + Math.sin(time * 2.3) * 0.01 * rig.shake + rig.drop, v1.z + fz * rig.dist - fx * rig.side + Math.cos(time * 1.3) * 0.012 * rig.shake);
     cam.rotation.order = 'YXZ'; cam.lookAt(v1.x - fz * 0.04 - fx * rig.pan, v1.y + 0.02 + rig.drop * 0.5 - rig.pan * 0.06, v1.z + fx * 0.04 - fz * rig.pan); cam.rotation.z += Math.sin(time * 0.9) * 0.02 * rig.shake + (Math.random() - 0.5) * G.player.shake * 0.1; cam.updateMatrixWorld(true); av.stick(cam);
   }
   let selfieUpd = null;
-  G.selfieStart = (scene, nv, facing) => { const P = G.player; av.base = scene === G.scene ? Math.max(0.7, G.fear || 0) : 0; av.setGore(G.state === 'intro' ? 0 : Math.min(1, (G.flags.gore || 0) + P.bites * 0.12)); G.selfie = true; G.selfieNV = nv; $('game').classList.add('hide'); P.frozen = true; P.vm.visible = false; scene.add(av.g); if (scene === G.scene) { av.g.position.set(P.pos.x, G.world.floorY(P.pos.x, P.pos.z), P.pos.z); av.g.rotation.y = facing; } G.post.u.uNV.value = nv ? 1 : 0; av.mesh.material.color.setScalar(nv ? 0.42 : 1); G.post.u.uSelfie.value = 1; cam.fov = scene === G.scene ? 76 : 68; rig.pan = scene === G.scene ? 2.2 : 0; rig.side = scene === G.scene ? 0.34 : 0.1; av.camYaw = scene === G.scene ? 0.42 : 0; av.base = scene === G.scene ? 0.8 : 0; av.mood = av.base; cam.updateProjectionMatrix(); selfieUpd = (dt, time) => { av.tick(dt, time); selfieCam(time); }; G.updaters.add(selfieUpd); };
+  G.selfieStart = (scene, nv, facing) => { const P = G.player; av.base = scene === G.scene ? Math.max(0.7, G.fear || 0) : 0; av.setGore(G.state === 'intro' ? 0 : Math.min(1, (G.flags.gore || 0) + P.bites * 0.12)); G.selfie = true; G.selfieNV = nv; $('game').classList.add('hide'); P.frozen = true; P.vm.visible = false; scene.add(av.g); if (scene === G.scene) { av.g.position.set(P.pos.x, G.world.floorY(P.pos.x, P.pos.z), P.pos.z); av.g.rotation.y = facing; } G.post.u.uNV.value = nv ? 1 : 0; av.mesh.material.color.setScalar(nv ? 0.42 : 1); G.post.u.uSelfie.value = 1; cam.fov = scene === G.scene ? 76 : 68; rig.pan = scene === G.scene ? 2.2 : 0; rig.side = scene === G.scene ? 0.34 : 0.1; av.camYaw = scene === G.scene ? 0.42 : 0; av.base = scene === G.scene ? 0.8 : 0; av.mood = av.base; cam.updateProjectionMatrix(); selfieUpd = (dt, time) => { if (scene.userData.advance) scene.userData.advance(dt);
+      av.tick(dt, time); selfieCam(time); }; G.updaters.add(selfieUpd); };
   G.selfieEnd = () => { G.updaters.delete(selfieUpd); av.stick(null); av.g.removeFromParent(); G.selfie = false; G.selfieNV = false; if (G.state !== 'intro') $('game').classList.remove('hide'); G.player.frozen = false; G.post.u.uNV.value = 0; G.post.u.uSelfie.value = 0; cam.fov = 72; cam.updateProjectionMatrix(); phoneUI(false); av.fear = 0; av.look = 0; rig.pan = 0; };
   const ghost = (x, z, rot) => { const C = makeCreature(); C.g.position.set(x, G.world.floorY(x, z), z); C.g.rotation.y = rot; C.showEyes(true); G.scene.add(C.g); const upd = (dt, time) => C.tick(dt, time); G.updaters.add(upd); C.remove = () => { G.updaters.delete(upd); G.scene.remove(C.g); }; return C; };
   const tween = (dur, fn) => new Promise(res => { let t = 0; const u = (dt) => { t += dt / dur; fn(Math.min(1, t), dt); if (t >= 1 || G.skip) { G.updaters.delete(u); res(); } }; G.updaters.add(u); });
   const fade = (to, dur = 1) => { const from = G.post.u.uFade.value; return tween(dur, t => G.post.u.uFade.value = from + (to - from) * t); };
   G.fade = fade;
 
+  // El mismo pozo por el que luego se asoma Blackwood. El móvil rota mirando
+  // a la boca del pozo; los cascotes siguen arcos propios y adelantan al móvil.
+  async function phoneFall() {
+    const W = G.world, h = W.hole, P = G.player, u = G.post.u;
+    G.selfie = true; P.frozen = true; G.post.setScene(G.scene); AU.setReverb(0.65);
+    cam.fov = 88; cam.updateProjectionMatrix();
+    const rng = mulberry(872), tmp = new THREE.Object3D();
+    const bits = Array.from({length: 37}, () => ({
+      angle: rng()*6.28, radius: 0.25+rng()*0.79, size: 0.022+0.086*rng(),
+      speed: rng()*1.7, delay: rng()*0.38, spin: rng()*11 - 5
+    }));
+    const debris = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),
+      new THREE.MeshStandardMaterial({color: 0x56493d, roughness: 1}), bits.length);
+    debris.frustumCulled = false; G.scene.add(debris);
+    const bottom = W.floorY(h.x+2.55, h.z+0.5)+0.23;
+    await tween(1.34, t => {
+      const a = t * t, y = h.y1 - 0.24 - (h.y1 - 0.24 - bottom) * a;
+      cam.position.set(h.x + 0.13 + 2.42*a, y, h.z + 0.5*t);
+      cam.lookAt(h.x-0.18, h.lip+0.6, h.z-0.6);
+      cam.rotateZ(-0.72 - t*2.35); cam.rotateX(0.48*(1-t)**4 - 0.58*a*a);
+      u.uGlitch.value = Math.max(0, 0.94 - t*7);
+      bits.forEach((b,i) => {
+        const k = Math.max(0, t-b.delay), r = b.radius + k*b.speed;
+        tmp.position.set(h.x+r*Math.sin(b.angle), h.lip - k*k*10.6 - k*b.speed, h.z+r*Math.cos(b.angle));
+        tmp.rotation.set(k*b.spin, b.angle + 6*k, k*5);
+        tmp.scale.set(b.size, b.size*0.52, b.size*0.82); tmp.updateMatrix();
+        debris.setMatrixAt(i,tmp.matrix);
+      });
+      debris.instanceMatrix.needsUpdate = true;
+    });
+    if (!G.skip) {
+      AU.play('thud'); AU.play('rockfall', { vol: 0.73 });
+      const hit = cam.quaternion.clone();
+      await tween(0.52, t => {
+        cam.position.y = bottom + 0.24*Math.sin(t*Math.PI)*(1-t);
+        cam.quaternion.copy(hit); cam.rotateX(-0.48*Math.sin(5*t)); cam.rotateZ(0.82*t);
+        u.uGlitch.value = Math.max(0, 1 - t*2.8);
+        u.uFade.value = Math.min(1, t*1.35 + 0.7*Math.exp(-14*t));
+      });
+    }
+    G.scene.remove(debris); debris.geometry.dispose(); debris.material.dispose(); debris.dispose();
+    G.selfieEnd();
+  }
+
   // ================= INTRO =================
   G.intro = async () => {
     G.state = 'intro'; G.skip = false; $('skip').classList.remove('hide'); const P = G.player, F = buildForest(); G.post.setScene(F); G.post.bloom.strength = 0.25; G.post.u.uFade.value = 1;
-    av.g.position.set(0, 0, 0); av.g.rotation.y = 0; G.selfieStart(F, false, 0); phoneUI(true, 'EN DIRECTO', '👁 1.248<br>RASTRO OCULTO'); const stopAmb = AU.forestAmbience(); AU.setReverb(0.12);
-    const walk = (dt, time) => { av.g.position.z += dt * 1.05; F.userData.fill.position.copy(cam.position); F.userData.sun.target.position.copy(av.g.position); F.userData.sun.position.set(av.g.position.x - 14, 9, av.g.position.z - 22); F.userData.dust.position.y = Math.sin(time * 0.3) * 0.15; if (rig.third) rig.third.z += dt * 0.62; }; G.updaters.add(walk);
+    av.distance = 0; av.g.position.set(0, 0.026, 0); av.g.rotation.y = 0; G.selfieStart(F, false, 0); phoneUI(true, 'EN DIRECTO', '👁 1.248<br>RASTRO OCULTO'); const stopAmb = AU.forestAmbience(); AU.setReverb(0.12);
+    F.userData.advance = dt => {
+      av.distance += dt * 1.08; av.g.position.z = av.distance;
+    };
+    let footfall = 0;
+    const walk = (dt, time) => {
+      if (rig.third) for (const { m, key } of F.userData.contacts) {
+        av.bones[key].getWorldPosition(m.position);
+        m.material.opacity = Math.max(0, 0.82 - 5 * (m.position.y - 0.185));
+        m.position.y = 0.035;
+      }
+      F.userData.cull(av.distance);
+      if (av.distance >= footfall) {
+        AU.play('step', { vol: rig.third ? 0.2 : 0.09, p: 0.84 + Math.random() * 0.1 });
+        footfall += 0.61;
+      }
+      F.userData.fill.position.copy(cam.position); F.userData.sun.target.position.copy(av.g.position); F.userData.sun.position.set(av.g.position.x - 14, 9, av.g.position.z - 22); F.userData.dust.position.y = Math.sin(time * 0.3) * 0.15;
+    };
+    G.updaters.add(walk);
     const chats = [['lobo_77', 'primeroooo'], ['MartaExplora', 'ese bosque da mal rollo'], ['xX_Kevin_Xx', 'sube el brillo bro'], ['anita.trek', '¿y si te sale un oso?'], ['ElTioDelMonte', 'por ahí no sube nadie'], ['paula_vlc', 'detrás de ti jajaja'], ['lobo_77', 'se va a caer fijo'], ['MartaExplora', 'en serio, vuelve'], ['Rastreador404', 'LIKE si pasa la noche'], ['ElTioDelMonte', 'el suelo ahí está hueco']]; let ci = 0; const chatInt = setInterval(() => { if (ci < chats.length && G.state === 'intro') chat(...chats[ci++]); }, 3300);
     // plano general: Dani sube andando por el bosque antes de ponerse a grabar
     av.walk = 1;
-    if (!G.skip) { rig.third = new THREE.Vector3(2.1, 1.05, 5.4); F.userData.fill.distance = 11; F.userData.fill.intensity = 16; av.g.rotation.y = -BODY_YAW; av.headYaw = BODY_YAW * 0.85; G.post.u.uSelfie.value = 0; $('phone').classList.add('hide'); cam.fov = 48; cam.updateProjectionMatrix();
-      await fade(0, 1.5); await tween(4.6, () => { }); await fade(1, 0.5); rig.third = null; F.userData.fill.distance = 3.5; F.userData.fill.intensity = 3; av.g.rotation.y = 0; av.headYaw = 0; G.post.u.uSelfie.value = 1; $('phone').classList.remove('hide'); cam.fov = 68; cam.updateProjectionMatrix(); }
+    if (!G.skip) { rig.third = new THREE.Vector3(1.15, 1.02, 9.18); F.userData.fill.distance = 11; F.userData.fill.intensity = 11; av.g.rotation.y = -BODY_YAW; av.headYaw = BODY_YAW * 0.85; G.post.u.uSelfie.value = 0; $('phone').classList.add('hide'); cam.fov = 51; cam.updateProjectionMatrix();
+      await fade(0, 1.5); await tween(4.6, () => { }); await fade(1, 0.5); rig.third = null; for (const { m } of F.userData.contacts) m.visible = false;
+      F.userData.fill.distance = 3.5; F.userData.fill.intensity = 1.45; av.g.rotation.y = 0; av.headYaw = 0; G.post.u.uSelfie.value = 1; $('phone').classList.remove('hide'); cam.fov = 68; cam.updateProjectionMatrix(); }
     await fade(0, G.skip ? 2 : 0.6); av.wave = 1;
     await G.say('¡Muy buenas, rastreadores! Aquí Dani, y esto es… RASTRO OCULTO.'); av.wave = 0;
     await G.say('Estamos en los montes Apalaches, Virginia Occidental. Cientos de personas desaparecidas en estos bosques. Sin rastro. Sin explicación.');
@@ -113,17 +171,35 @@ export function setupCutscenes(G) {
     if (!G.skip) AU.play('bell');
     await G.say('…y kit antiosos completo. Espray de pimienta y esta campanita, que los espanta con el ruido. Cuanto más ruido, mejor.');
     await G.say('Dicen en el pueblo que por esta ladera no sube nadie desde hace años. Que el suelo «se traga a la gente». Ya. Claro.');
-    if (!G.skip) { const p = G.say('Dadle a like si queréis que pase aquí la noche y os—'); await wait(2600); }
-    // caída
-    clearInterval(chatInt); AU.hush(); subTok++; $('subs').style.opacity = 0; G.updaters.delete(walk); av.walk = 0; av.wave = 0;
-    if (!G.skip) { AU.play('crack'); P.shake = 1; chat('paula_vlc', '¿¿QUÉ HA SIDO ESO??'); await wait(350); $('subs').innerHTML = '<span class="who">DANI:</span>¿Qué—?'; $('subs').style.opacity = 1; let vy = 0; rig.shake = 6;
-      await tween(1.1, (t, dt) => { vy += 22 * dt; av.g.position.y -= vy * dt; av.g.rotation.x = -t * 0.6; rig.drop = Math.min(0.5, t * 1.2); P.shake = 1; if (t > 0.45) G.post.u.uFade.value = Math.min(1, (t - 0.45) * 3); }); }
-    G.post.u.uFade.value = 1; $('subs').style.opacity = 0; stopAmb(); G.selfieEnd(); av.g.rotation.x = 0; rig.shake = 1; rig.drop = 0; phoneUI(false);
-    if (!G.skip) { await wait(900); AU.play('thud'); AU.play('rockfall', { vol: 0.6 }); await wait(2600); }
+    if (!G.skip) { const p = G.say('Dadle a like si queréis que pase aquí la noche y os—'); await tween(2.6, () => {}); }
+    // La tierra cede. El móvil pierde el encuadre antes de separarse de Dani.
+    clearInterval(chatInt); AU.hush(); subTok++; $('subs').style.opacity = 0;
+    G.updaters.delete(walk); F.userData.advance = null; av.walk = 0; av.wave = 0;
+    if (!G.skip) {
+      AU.play('crack'); chat('paula_vlc', '¿¿QUÉ HA SIDO ESO??');
+      av.fear = 1; av.look = -0.5;
+      await tween(0.42, t => {
+        rig.shake = 1 + 3 * t; rig.drop = 0.13 * Math.sin(t * Math.PI);
+        av.g.position.y = 0.026 - 0.19 * t * t;
+      });
+      $('subs').innerHTML = '<span class="who">DANI:</span>¿Qué—?'; $('subs').style.opacity = 1;
+      AU.play('rockfall', { vol: 0.42 });
+      await tween(0.31, t => {
+        const a = t*t;
+        rig.pan = -0.52 * a; rig.drop = 0.55 * a;
+        av.g.rotation.x = 0.28 * t; av.g.position.y = -0.164 - a * 0.55;
+        cam.rotateZ(-0.74 * a); cam.rotateX(0.65 * a);
+        G.post.u.uGlitch.value = a * a;
+      });
+    }
+    $('subs').style.opacity = 0; stopAmb(); G.selfieEnd(); av.g.rotation.x = 0;
+    rig.shake = 1; rig.drop = 0;
+    if (!G.skip) await phoneFall();
+    G.post.u.uFade.value = 1; G.post.u.uGlitch.value = 0; P.shake = 0;
     // en la cueva
     G.post.setScene(G.scene); G.post.bloom.strength = 0.35; AU.setReverb(0.55); AU.startAmbience(); G.state = 'intro';
     if (!G.skip) {
-      $('subs').style.opacity = 1; $('subs').innerHTML = '<i>(tos)</i>'; AU.play('cough'); await wait(1600);
+      $('subs').style.opacity = 1; $('subs').innerHTML = '<i>(tos)</i>'; AU.play('cough'); await tween(1.1, () => {});
       await G.say('Ay… ay, ay, ay. Estoy… estoy entero. Creo.', { whisper: true });
       await G.say('No veo nada. Nada de nada. Espera… la cámara delantera del móvil tiene infrarrojos. Solo esa. Y la pantalla, apagada, que la luz me delata: os grabo sin ver lo que sale.', { whisper: true });
       AU.play('beep'); const g1 = ghost(27.6, 97.6, 1.3), g2 = ghost(28.6, 104.0, 1.9); g1.hunch = 0.9; g2.hunch = 0.7;
@@ -278,8 +354,15 @@ const upd = (dt, time) => { for (const g of [a, b, c]) { const min = g === a ? 1
   // ================= FINALES =================
   G.ending = async (kind) => {
     if (G.state === 'ending') return; G.state = 'ending'; document.exitPointerLock?.(); AU.hush(); G.player.frozen = true; await fade(1, kind === 'muerte' ? 2.5 : 1.5); AU.stopAmbience(); AU.hbRate = 0;
-    const [title, text] = endingText(kind, G.variant, { vlogs: G.vlogs }); const key = kind; let seen = []; try { seen = JSON.parse(localStorage.getItem('edlt_endings') || '[]'); } catch (e) { } if (!seen.includes(key)) seen.push(key); localStorage.setItem('edlt_endings', JSON.stringify(seen));
-    $('game').classList.add('hide'); $('etitle').textContent = title; $('etext').textContent = text; $('ecount').textContent = `FINALES DESCUBIERTOS: ${seen.length} DE 4`; G.endKind = kind; G.scoreEnd?.(kind);   /* puntuación y logros: puntos.js */ $('breload').classList.toggle('hide', !(kind === 'muerte' && localStorage.getItem('edlt_save'))); $('ending').classList.remove('hide'); AU.play('tension');
+    const [title, text] = G.moonEnd?.(kind,G) || endingText(kind, G.variant, { vlogs: G.vlogs }); const key = kind; let seen = []; try { seen = JSON.parse(localStorage.getItem('edlt_endings') || '[]'); } catch (e) { } if (!G.test && !seen.includes(key)) { seen.push(key); localStorage.setItem('edlt_endings', JSON.stringify(seen)); }
+    $('game').classList.add('hide'); $('etitle').textContent = title; $('etext').textContent = text;
+    if(kind==='oscuras'){
+      const split=text.lastIndexOf('\n\n');
+      const tail=document.createElement('span');tail.className='lastPull';tail.textContent=text.slice(split+2);
+      $('etext').textContent=text.slice(0,split);$('etext').append(tail);
+      $('etext').addEventListener('animationend',()=>AU.play('cord'),{once:true});
+    }
+    $('ecount').textContent = G.test ? 'MODO PRUEBA · NO SE GUARDA EL FINAL' : `FINALES DESCUBIERTOS: ${seen.length} DE 6`; G.endKind = kind; G.scoreEnd?.(kind);   /* puntuación y logros: puntos.js */ $('breload').classList.toggle('hide', !(kind === 'muerte' && localStorage.getItem('edlt_save'))); $('ending').classList.remove('hide'); AU.play('tension');
   };
   G.die = async () => { AU.play('sting'); AU.play('screech'); await wait(600); G.ending('muerte'); };
   G.choice = (text, opts) => { G.state = 'choice'; document.exitPointerLock?.(); $('chtext').textContent = text; $('chbtns').innerHTML = ''; for (const o of opts) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = o.label; b.onclick = () => { $('choice').classList.add('hide'); G.state = 'play'; o.fn ? o.fn() : G.lock(); }; $('chbtns').appendChild(b); } $('choice').classList.remove('hide'); };

@@ -2,3 +2,9 @@ Sonidos de la criatura (chasquidos, aullido, aviso, dolor, grunidos, grunidos_su
 Sonidos grabados de dominio publico (CC0), de OpenGameArt.org:
 - *.ogg: "80 CC0 creature SFX" de rubberduck - https://opengameart.org/content/80-cc0-creature-sfx
 - animal.wav: "3 Melee sounds" de qubodup (Iwan Gabovitch) - https://opengameart.org/content/3-melee-sounds
+
+Pasos, puertas, correas y efectos de objetos: Kenney (CC0 1.0), RPG Audio e Impact Sounds.
+https://kenney.nl/assets/rpg-audio
+https://kenney.nl/assets/impact-sounds
+OGG originales enumerados por FOLEY en src/foley.js; copia CC0 verificada con el índice:
+https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md

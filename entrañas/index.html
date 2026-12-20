@@ -3,12 +3,26 @@
 <head>
 <meta charset="utf-8">
 <title>Entrañas de la Tierra</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230e1012' rx='6'/%3E%3Cpath fill='%23c39b61' d='M2 26 12 6l4 4 5-6 9 22h-8l-1-8-5-3-4 4-2 7z'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#d8d4c8;user-select:none}
   canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   .ov{position:fixed;inset:0;pointer-events:none}
   .hide{display:none!important}
+  #guide{position:fixed;left:50%;top:24%;transform:translateX(-50%);pointer-events:none;color:#f6ead3;background:linear-gradient(90deg,transparent,#100d0bcd 14% 86%,transparent);padding:.7em 2.4em;font:500 clamp(13px,1.3vw,18px)/1.4 system-ui;text-align:center;width:max-content;max-width:70vw;text-shadow:0 1px 3px #000}
+  #moonPanel{z-index:16;flex-direction:column;background:#020608ed;text-align:center;gap:12px;padding:4vh 5vw;overflow:auto;justify-content:safe center}
+  #moonPanel h2{color:#e2d3b3;font:normal clamp(18px,3vw,34px) Georgia;letter-spacing:.13em;margin:0}
+  #moonFilm{width:min(77vw,800px,104vh);box-shadow:0 12px 50px #000;max-height:42vh}
+  #moonBody{white-space:pre-line;font:clamp(14px,2.1vh,19px)/1.44 Georgia;color:#e5e0d5;max-width:640px;margin:0}
+  #moonBtns{display:flex;gap:15px;flex-wrap:wrap;justify-content:center}
+  #moonBtns .btn{font-size:13px;margin:5px auto;min-width:0}
+  body.luna #noise i{background:#98dadd}
+  body.luna #guide{color:#c8f4ff}
+  #guide:empty{display:none}
+  body.touch #guide{top:29%;max-width:49vw;padding:.55em 1.7em}
+  body.touch:has(#guide[data-action="bag"]) #ttop button[data-k="Tab"],
+  body.touch:has(#guide[data-action="crouch"]) #touch #tcrouch{border-color:#f6cb81;color:#ffe1a3;box-shadow:0 0 0 2px #ffc77060;background:#2c200ddb}
   #cross{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,255,255,.45)}
   #prompt{position:fixed;left:0;right:0;top:57%;text-align:center;font-size:17px;text-shadow:0 0 6px #000,0 0 2px #000;letter-spacing:.03em}
   #prompt b{display:inline-block;border:1px solid #d8d4c8;border-radius:4px;padding:0 7px;margin-right:6px;font-weight:600}
@@ -55,6 +69,19 @@
   #load{flex-direction:column;background:#000}#load .bar{width:340px}
   /* lector */
   #reader{flex-direction:column}
+  #reader.archive #rsub{display:none}
+  #reader.archive #paper{box-sizing:border-box;max-height:80vh;width:min(94vw,640px);touch-action:pan-y}
+  #reader.archive #rhint{opacity:.9}
+  #reader.archive #paper{scrollbar-color:#775c38 #b9a784}
+  @media(max-height:600px){
+    #reader.archive #paper{font-size:16px!important;line-height:1.32!important;padding:18px 26px}
+    #reader.archive #paper h3{margin-bottom:8px;padding-bottom:4px}
+  }
+  body:has(#reader.archive:not(.hide)) :is(#game,#touch,#fps,#testtag){visibility:hidden}
+  body:has(#ending:not(.hide)) :is(#fps,#testtag){display:none}
+  body.luna #ending{touch-action:pan-y}
+  body.luna #etext{max-width:660px;text-align:left;max-height:none;overflow:visible}
+  body.luna #etext .lastPull{display:block;color:#b8dcee;border-top:1px solid #48505a;margin-top:1.1em;padding-top:1em}
   #paper{max-width:620px;max-height:62vh;overflow:auto;padding:38px 46px;background:#d9cfae;background-image:radial-gradient(ellipse at 30% 20%,rgba(255,255,255,.25),transparent 60%),radial-gradient(ellipse at 80% 90%,rgba(90,60,20,.35),transparent 55%);color:#1c1a2a;font-family:"Segoe Script","Ink Free","Bradley Hand","Lucida Handwriting",cursive;font-size:21px;line-height:1.55;white-space:pre-wrap;transform:rotate(-1.2deg);box-shadow:0 10px 60px #000}
   #paper h3{margin:0 0 14px;font-size:15px;font-family:Georgia,serif;font-style:italic;font-weight:400;opacity:.7;border-bottom:1px solid rgba(0,0,0,.25);padding-bottom:6px}
   #photo{max-height:46vh;border:14px solid #ece8de;border-bottom-width:54px;box-shadow:0 10px 60px #000;transform:rotate(1.5deg);filter:contrast(1.05)}
@@ -77,6 +104,13 @@
   #ending{flex-direction:column;background:#000;text-align:center;justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:26px 12px;box-sizing:border-box}
   #ending>*,#pause>*{flex:none}#pause{justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:14px 0;box-sizing:border-box}
   /* modo prueba: los atajos en rejilla y con su propio scroll, para que quepan en cualquier pantalla */
+  body:has(:is(#pause,#moonPanel):not(.hide)) :is(#testtag,#fps,#touch,#game){visibility:hidden}
+  body.luna #tleft [data-k="KeyV"]{display:none}
+  body.touch #pause>h1+div{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px!important}
+  body.touch #pause>h1+div .btn{min-width:0;margin:0;padding:8px 14px!important;font-size:12px}
+  body.touch #pause .keys{font-size:12px!important;line-height:1.55}
+  body.touch #tpbar{max-height:46vh;touch-action:pan-y}
+  body.touch #tpbar button.btn{padding:7px 8px!important;min-width:154px}
   #tpbar{margin-top:12px;text-align:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:min(820px,94vw);max-height:32vh;overflow-y:auto;padding:4px 6px;border-top:1px solid #333;border-bottom:1px solid #333}
   #tpbar>div{flex-basis:100%}#tpbar .btn{margin:0;min-width:170px;padding:7px 12px;font-size:12px}#tpbar.hide{display:none}
   /* puntuación */
@@ -98,6 +132,7 @@
   body.touch{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #touch{position:fixed;inset:0;pointer-events:none;z-index:3}
   #touch button{pointer-events:auto;touch-action:none;background:rgba(0,0,0,.28);border:1px solid rgba(216,212,200,.45);color:#d8d4c8;font:600 10px "Segoe UI",system-ui,sans-serif;letter-spacing:.08em;border-radius:22px;height:40px;padding:0 12px;margin:0}
+  #touch.ambush :is(#tleft,#ttop [data-k="Tab"],#tright button:not(#tcrouch)){visibility:hidden}
   #touch button.down,#touch button.hot{background:rgba(216,212,200,.75);color:#000}
   #ttop{position:absolute;right:max(14px,env(safe-area-inset-right));top:52px;display:flex;gap:8px}
   #tleft{position:absolute;left:max(14px,env(safe-area-inset-left));top:52px;display:flex;flex-wrap:wrap;gap:7px;max-width:calc(100vw - 230px)}
@@ -139,7 +174,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="game" class="ov hide">
-  <div id="cross"></div><div id="prompt"></div><div id="heard">TE HAN OÍDO</div>
+  <div id="cross"></div><div id="guide" role="status"></div><div id="prompt"></div><div id="heard">TE HAN OÍDO</div>
   <div id="obj"></div><div id="toast"></div>
   <div id="hud"><div>RUIDO</div><div class="bar" id="noise"><i></i></div><div>SALUD</div><div class="bar" id="hp"><i></i></div><div>AGUANTE</div><div class="bar" id="st"><i></i></div></div>
   <div id="hudR"></div>
@@ -165,6 +200,10 @@
   <div class="col"><h2>MOCHILA</h2><div id="grid"></div><div id="det"></div><h2 style="margin-top:14px">NOTAS Y FOTOGRAFÍAS</h2><div id="notelist"></div></div>
   <div class="col"><h2>EQUIPO · LO QUE TE DELATA</h2><div id="gear"></div><h2 style="margin-top:18px">FABRICAR TRAMPAS</h2><div id="craft"></div><div class="keys" style="text-align:left;margin-top:14px">[TAB] cerrar</div></div>
 </div></div>
+<div id="moonPanel" class="panel hide" role="dialog" aria-modal="true" aria-labelledby="moonTitle">
+  <h2 id="moonTitle"></h2><canvas hidden id="moonFilm" width="800" height="320"></canvas>
+  <p id="moonBody"></p><div id="moonBtns"></div>
+</div>
 <div id="choice" class="panel hide"><div style="font-family:Georgia,serif;font-size:22px;margin-bottom:26px;max-width:640px;text-align:center;line-height:1.5" id="chtext"></div><div id="chbtns"></div></div>
 <div id="credits" class="panel hide" style="z-index:90;background:#000;overflow:hidden;align-items:flex-start"><div id="crroll"></div><button class="btn" id="bcrskip" style="position:fixed;right:18px;bottom:14px;flex:none;opacity:.75">SALTAR</button></div>
 <div id="ending" class="panel hide"><div id="ecount"></div><h1 id="etitle"></h1><div id="etext"></div><div id="escore" class="hide"></div><div style="flex:none"><button class="btn" id="bagain">VOLVER AL MENÚ</button><button class="btn hide" id="breload">CARGAR ÚLTIMA PARTIDA</button></div></div>

@@ -10,7 +10,7 @@ const LISTA = [
   ['MOTOR 3D', ['three.js r170', '.Licencia MIT · © 2010-2024 three.js authors · threejs.org']],
   ['ESCENARIO: MODELOS Y TEXTURAS', ['Poly Haven', '.polyhaven.com · dominio público (CC0 1.0)']],
   ['PERSONAJES Y CRIATURAS', ['Dani, las criaturas, los Primeros, el sheriff Blackwood, los muertos y sus cosas', '.Modelos generados con Meshy (meshy.ai) y adaptados para el juego']],
-  ['SONIDO', ['Voces de las criaturas, ambiente y efectos: propios del proyecto', '«80 CC0 creature SFX», de rubberduck', '«3 Melee sounds», de qubodup (Iwan Gabovitch)', '.OpenGameArt.org · dominio público (CC0 1.0)']],
+  ['SONIDO', ['Kenney · RPG Audio e Impact Sounds (CC0 1.0) · kenney.nl', 'Voces de las criaturas, ambiente y efectos: propios del proyecto', '«80 CC0 creature SFX», de rubberduck', '«3 Melee sounds», de qubodup (Iwan Gabovitch)', '.OpenGameArt.org · dominio público (CC0 1.0)']],
   ['VOCES', ['Dani: voces sintéticas «Gaspar» y «Álvaro»', 'Sheriff Blackwood: voz sintética']],
   ['LETRA DE LAS PINTADAS', ['«Nightmare in Bolloland», de Woodcutter Manero', '.woodcutter.es']],
   ['', ['.Esta es una obra de ficción. Los personajes, los lugares y los hechos son inventados;', '.cualquier parecido con la realidad es pura coincidencia.']],

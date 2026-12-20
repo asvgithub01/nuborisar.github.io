@@ -42,7 +42,14 @@ function build(old) {
   const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { si[i * 4 + k] = sk[i * 8 + k]; sw[i * 4 + k] = sk[i * 8 + 4 + k] / 255; }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  const mat = new THREE.MeshStandardMaterial({ map: tex.d, normalMap: tex.n, roughnessMap: tex.r, roughness: 1, metalness: 0, color: 0xb8b8b8, emissive: 0x070605, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ map: tex.d, normalMap: tex.n, roughnessMap: tex.r, roughness: 1, metalness: 0, color: old ? 0xcdc6c2 : 0xc3c5ca, emissive: 0x070605, side: THREE.DoubleSide });
+  // Un filo frío muy débil separa la silueta de la roca sin delatarla a distancia.
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float edge = pow(1.-clamp(dot(normal, normalize(vViewPosition)),0.,1.), 3.);
+      outgoingLight += vec3(0.013,0.022,0.032)*edge*(1.-smoothstep(5.,14.,length(vViewPosition)));
+      #include <opaque_fragment>`);
+  };
   return sharedK[sk0] = { geo, mat, rest, an, CL, NB, bones: R.bones, eyeMat: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.15, 0.05) }) };
 }
 

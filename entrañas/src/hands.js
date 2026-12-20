@@ -27,7 +27,19 @@ const TA = new THREE.Vector3(-0.7, -0.44, 0).normalize(), AXY = new THREE.Vector
 const MATS = []; export const setGlow = (k) => { for (const m of MATS) m.emissiveIntensity = k; };
 // y un tope a la luz directa: con la llama de la antorcha (o el mechero) a un palmo, la mano y el arma se quemaban en blanco
 export const capLight = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float mx = max(reflectedLight.directDiffuse.r, max(reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b)); if (mx > 0.75) reflectedLight.directDiffuse *= 0.75 / mx; float ms = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)); if (ms > 0.5) reflectedLight.directSpecular *= 0.5 / ms; }'); };
-const lit = (m) => { m.emissive = m.map ? new THREE.Color(1, 1, 1) : m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = 0.06; m.onBeforeCompile = capLight; MATS.push(m); return m; };
+// El rebote del haz llega desde arriba de la mano. Modular el relleno con
+// la normal de piel y metal para no borrar el volumen de dedos y nudillos.
+const bounce = shader => {
+  capLight(shader);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+    #include <emissivemap_fragment>
+    float key = max(0.,dot(normal,normalize(vec3(0.52,0.83,0.24))));
+    float edge = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+    totalEmissiveRadiance *= 0.23 + 1.24 * key;
+    totalEmissiveRadiance += emissive.r * vec3(0.066,0.075,0.09) * edge * (0.25 + key);
+  `);
+};
+const lit = (m) => { m.emissive = m.map ? new THREE.Color(1, 1, 1) : m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = 0.06; m.onBeforeCompile = bounce; MATS.push(m); return m; };
 export const glowOn = (o) => { o.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) m.material = lit(m.material.clone()); }); return o; };
 let shared;
 function build() {

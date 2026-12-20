@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { A } from './assets.js';
-import { parseMesh, smoothNormals } from './dani.js';
+import { parseMesh, smoothNormals, curlHand } from './dani.js';
 
 // Sheriff Blackwood (modelo del usuario, Meshy): el cuerpo en el suelo («caido», con su revólver) sale de tools/sheriff-muerto.py; el sheriff vivo es el animado de más abajo.
 // «guarda» es el otro modelo del usuario: el agente muerto junto al lago, el del revólver oxidado.
@@ -14,21 +14,100 @@ export const hasSheriff = () => !!(A.sheriff && A.sheriff.caido && A.sheriff.tex
 
 // ---- sheriff animado: las cinco animaciones del usuario (asomarse, mirar, erguirse, desenfundar, caer), sacadas con tools/sheriff-anim.py.
 // Cada fotograma trae, por hueso, la matriz de piel ya en ejes del juego; el revólver es un «hueso» más (todo ceros mientras está enfundado).
-// La piel se calcula aquí, vértice a vértice: es poca malla, solo sale en una escena, y así la escena puede deformar después la figura.
+// Las matrices ya incluyen la inversa del reposo. Se usan como huesos hermanos,
+// sin volver a multiplicarlas por la jerarquía de Blender ni deformar en CPU.
 export const hasActor = () => !!(A.sheriff && A.sheriff.anim);
 export function sheriffActor() {
   const S = A.sheriff.anim, R = S.rig, NB = R.bones.length, N12 = NB * 12, an = new Float32Array(S.anim), sk = new Uint8Array(S.skin), fps = R.fps;
-  const mk = (buf, tex, nor) => { const { pos, uv, idx, n } = parseMesh(buf), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, normalMap: nor || null, roughness: 0.85, metalness: 0 })); m.frustumCulled = false; return { m, rest: Float32Array.from(pos), n }; };
-  const body = mk(S.mesh, S.tex.d, S.tex.n), gun = mk(S.arma, S.tex.g), CL = {}; let o = 0; for (const c of R.clips) { CL[c.n] = { o, n: c.frames, dur: (c.frames - 1) / fps }; o += c.frames; }
+  const make = (buf, tex, normalMap, skin) => {
+    const { pos, uv, idx, n } = parseMesh(buf), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos, idx, n), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mat = new THREE.MeshStandardMaterial({ map: tex, normalMap, roughness: skin ? 0.79 : 0.44 });
+    // Relleno de los faros, con luz de contorno fría. Conserva el color del uniforme.
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float edge = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        float key = max(0.,dot(normal,normalize(vec3(-0.65,0.34,0.66))));
+        outgoingLight += smoothstep(2.,7.,(inverseTransformDirection(-vViewPosition,viewMatrix)*length(vViewPosition)+cameraPosition).y)
+          * (diffuseColor.rgb*(vec3(0.11,0.15,0.24)+vec3(0.58,0.43,0.32)*key)+vec3(0.065,0.12,0.21)*edge);
+        #include <opaque_fragment>`);
+    };
+    if (!skin) return new THREE.Mesh(g, mat);
+    const indices = new Uint16Array(n * 4), weights = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) {
+      indices[i * 4 + k] = sk[i * 8 + k]; weights[i * 4 + k] = sk[i * 8 + k + 4] / 255;
+    }
+    g.morphAttributes.position = ['.R','.L'].map((side,i) => {
+      const delta = new Float32Array(pos.length), hand = 'Mano' + side;
+      curlHand(delta, pos, indices, weights, [R.bones.indexOf(hand), R.bones.indexOf('Dedos'+side)],
+        R.heads[hand], [i ? 1 : -1, 0, -0.04], [0, -1, 0]);
+      return new THREE.BufferAttribute(delta, 3);
+    });
+    g.morphTargetsRelative = true;
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    return new THREE.SkinnedMesh(g, mat);
+  };
+  const body = make(S.mesh, S.tex.d, S.tex.n, true), gun = make(S.arma, S.tex.g, null, false);
+  body.frustumCulled = false; gun.matrixAutoUpdate = false;
+  const bones = R.bones.slice(0, -1).map(name => {
+    const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; body.add(b); return b;
+  });
+  body.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+  const CL = {}; let o = 0;
+  for (const c of R.clips) { CL[c.n] = { o, n: c.frames, dur: (c.frames - 1) / fps }; o += c.frames; }
   const M = new Float32Array(N12), g0 = (NB - 1) * 12; let first = true;
-  const X = { body: body.m, gun: gun.m, clips: CL, n: body.n, gn: gun.n, local: new Float32Array(body.n * 3), gunLocal: new Float32Array(gun.n * 3), gunOn: false };
+  const X = { body, gun, clips: CL };
   // postura: segundo t de un clip; mix < 1 la funde con la que había (para no saltar al cambiar de clip)
   X.pose = (clip, t, mix = 1) => { const c = CL[clip], f = Math.max(0, Math.min(c.n - 1, t * fps)), i0 = Math.floor(f), i1 = Math.min(c.n - 1, i0 + 1), k = f - i0, a = (c.o + i0) * N12, b = (c.o + i1) * N12, w = first ? 1 : mix; first = false;
     for (let i = 0; i < N12; i++) { const v = an[a + i] + (an[b + i] - an[a + i]) * k; M[i] += (v - M[i]) * (i >= g0 ? 1 : w); } X.gunOn = Math.abs(M[g0]) + Math.abs(M[g0 + 1]) + Math.abs(M[g0 + 2]) > 0.3; };
-  X.skin = () => { const L = X.local, r = body.rest;
-    for (let i = 0, p = 0; i < body.n; i++, p += 3) { const x = r[p], y = r[p + 1], z = r[p + 2]; let ox = 0, oy = 0, oz = 0; for (let j = 0; j < 4; j++) { const w = sk[i * 8 + 4 + j]; if (!w) continue; const m = sk[i * 8 + j] * 12, ww = w / 255; ox += ww * (M[m] * x + M[m + 1] * y + M[m + 2] * z + M[m + 3]); oy += ww * (M[m + 4] * x + M[m + 5] * y + M[m + 6] * z + M[m + 7]); oz += ww * (M[m + 8] * x + M[m + 9] * y + M[m + 10] * z + M[m + 11]); } L[p] = ox; L[p + 1] = oy; L[p + 2] = oz; }
-    if (X.gunOn) { const GL = X.gunLocal, q = gun.rest, m = g0; for (let i = 0, p = 0; i < gun.n; i++, p += 3) { const x = q[p], y = q[p + 1], z = q[p + 2]; GL[p] = M[m] * x + M[m + 1] * y + M[m + 2] * z + M[m + 3]; GL[p + 1] = M[m + 4] * x + M[m + 5] * y + M[m + 6] * z + M[m + 7]; GL[p + 2] = M[m + 8] * x + M[m + 9] * y + M[m + 10] * z + M[m + 11]; } } };
+  const matrix = (target, m) => target.set(M[m], M[m+1], M[m+2], M[m+3], M[m+4], M[m+5], M[m+6], M[m+7],
+    M[m+8], M[m+9], M[m+10], M[m+11], 0, 0, 0, 1);
+  const pivot = new THREE.Vector3(), turn = new THREE.Matrix4(), back = new THREE.Matrix4();
+  const rotate = (at, names, angle) => {
+    X.bone(at, pivot);
+    turn.makeRotationX(angle).setPosition(pivot).multiply(back.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    for (const name of names) bones[R.bones.indexOf(name)].matrix.premultiply(turn);
+  };
+  const neck = ['Cuello','Cabeza','Ceja.L','Ceja.R','Mandíbula','Lengua'];
+  const right = ['Brazo.R','Antebrazo.R','Mano.R','Dedos.R'];
+  X.skin = (phase, stride, breath, aim, speech, relax) => {
+    for (let i = 0; i < bones.length; i++) matrix(bones[i].matrix, i * 12);
+    gun.visible = X.gunOn;
+    if (gun.visible) matrix(gun.matrix, g0);
+    for (const side of ['.R', '.L']) {
+      const thigh = 'Muslo' + side, calf = 'Pierna' + side, foot = 'Pie' + side;
+      const arm = 'Brazo' + side, elbow = 'Antebrazo' + side, hand = 'Mano' + side;
+      const fingers = side === '.R' ? [hand,'Dedos.R'] : [hand];
+      const a = phase + (side === '.R' ? 0 : Math.PI);
+      const swing = Math.cos(a) * stride, lift = Math.max(0, -Math.sin(a)) * stride;
+      body.morphTargetInfluences[side === '.R' ? 0 : 1] = relax * (0.78 + 0.1 * swing);
+      if (stride) {
+        rotate(foot, [foot], 0.17 * swing - 0.15 * lift);
+        rotate(calf, [calf, foot], 0.53 * lift);
+        rotate(thigh, [thigh, calf, foot], -0.28 * swing - 0.29 * lift);
+      }
+      if (relax) {
+        // De distal a proximal: los huesos de esta exportación son hermanos.
+        rotate(hand, fingers, (0.11 + 0.085 * Math.sin(a) * stride) * relax);
+        rotate(elbow, [elbow,...fingers], (-0.19 + 0.09 * swing) * relax);
+        rotate(arm, [arm,elbow,...fingers], (0.06 + 0.24 * swing) * relax);
+      }
+    }
+    if (speech) rotate('Mandíbula', ['Mandíbula', 'Lengua'], speech);
+    if (breath) rotate('Cuello', neck, breath);
+    // Inclinar brazo y revólver juntos, sin hacer pivotar al actor sobre las botas.
+    if (gun.visible && aim) {
+      rotate('Brazo.R', right, aim);
+      gun.matrix.premultiply(turn);
+    }
+  };
+  X.dispose = () => {
+    body.skeleton.dispose();
+    for (const m of [body, gun]) { m.geometry.dispose(); m.material.dispose(); }
+  };
   // dónde queda un hueso: en la postura actual o (con clip y t) en un fotograma concreto
   X.bone = (name, out, clip, t) => { const h = R.heads[name], b = R.bones.indexOf(name) * 12, D = clip ? an : M, m = clip ? (CL[clip].o + Math.max(0, Math.min(CL[clip].n - 1, Math.round(t * fps)))) * N12 + b : b; return out.set(D[m] * h[0] + D[m + 1] * h[1] + D[m + 2] * h[2] + D[m + 3], D[m + 4] * h[0] + D[m + 5] * h[1] + D[m + 6] * h[2] + D[m + 7], D[m + 8] * h[0] + D[m + 9] * h[1] + D[m + 10] * h[2] + D[m + 11]); };
   return X;

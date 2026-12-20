@@ -1,4 +1,7 @@
+import { fieldGear, worn } from './field-gear.js';
 import * as THREE from 'three';
+import { calcite, mineFrames } from './geology.js';
+import { buildShaft, HALF } from './shaft.js';
 import { deadHiker, hangedHiker } from './muertos.js';
 import { A, mat, spawn, boxUV, canvasTex, glowTex, parts, has } from './assets.js';
 import { extraDecor } from './decor2.js';
@@ -37,8 +40,20 @@ export function buildWorld(scene) {
   const prims = [];
   for (const k in N) { const n = N[k]; prims.push({ ax: n.x, az: n.z, bx: n.x, bz: n.z, r: n.r, ya: n.y, yb: n.y, mine: n.mine, deep: n.deep }); }
   for (const [a, b, r, mine, deep] of SEG) prims.push({ ax: N[a].x, az: N[a].z, bx: N[b].x, bz: N[b].z, r, ya: N[a].y, yb: N[b].y, mine, deep });
+  // Desvío occidental sin zona ni objetivo. El último codo apunta de vuelta
+  // a S3: el brocal queda oculto incluso con la linterna desde la sala.
+  for (const [ax,az,bx,bz,r] of [[102,192,96,192,1.52],[96,192,96,186,1.57],[96,186,100,186,1.7]]) {
+    prims.push({ax,az,bx,bz,r,ya:-10.5,yb:-10.5,deep:1,moon:true});
+  }
   for (const p of prims) { p.dx = p.bx - p.ax; p.dz = p.bz - p.az; p.l2 = p.dx * p.dx + p.dz * p.dz; }
   const SQ = SQUEEZE.map(([a, b, t0, t1, w]) => { const ax = N[a].x, az = N[a].z, dx = N[b].x - ax, dz = N[b].z - az, len = Math.hypot(dx, dz); return { ax, az, dx, dz, len, t0, t1, w, e: 1.7 / len }; }), SQM = new Uint8Array(NX * NZ);   // SQM: casillas dentro de un paso angosto
+  // Misma proyección que esculpe el techo; el margen anticipa el aviso desde ambos lados.
+  W.lowPass = (x, z, margin = 0) => {
+    if (x>=96.8-margin && x<=99.35+margin && Math.abs(z-192)<1.9) return true;
+    const q = SQ[0], dx = x - q.ax, dz = z - q.az, along = (dx * q.dx + dz * q.dz) / q.len;
+    return along >= q.t0 * q.len - margin && along <= q.t1 * q.len + margin &&
+      Math.abs(dx * q.dz - dz * q.dx) < q.len * (q.w + 1.5 + margin * 0.5);
+  };
 
   // ---------- campo de distancias + alturas ----------
   const field = (ja, jb) => { for (let j = ja; j < jb; j++) for (let i = 0; i < NX; i++) {
@@ -68,7 +83,19 @@ export function buildWorld(scene) {
       h = Math.max(h, Math.min(2.2, d * 2.5));
       { const ha = Math.hypot(x - 30, z - 100); if (ha < 4.4) h = Math.max(h, (8.0 - yf) * sat((4.4 - ha) / 1.4)); }   /* el techo se abre plano alrededor del agujero del campamento (N.A) para que se vea bien quién se asoma */
     }
-    if (sq > 0 && h > 0) h += (Math.min(h, 1.5 + 0.45 * fbm(x * 0.5, z * 0.5 + 70)) - h) * sq;   /* techo bajo en el paso angosto */
+    if (sq > 0 && h > 0) h += (Math.min(h, (W.lowPass(x, z, 1.7) ? 1.15 : 1.5) + 0.45 * fbm(x * 0.5, z * 0.5 + 70)) - h) * sq;   /* techo bajo en el paso angosto */
+    if (bp.moon) {
+      // Mantener transitable la grieta incluso donde el ruido estrecha la roca.
+      d=Math.max(d,best-.16);
+      if(d>0){
+        h=Math.max(h,Math.min(2.4,2.4*d));
+        if(x>96.4 && x<99.8 && Math.abs(z-192)<1.95) h=Math.min(h,1.39);
+        yf=THREE.MathUtils.lerp(yf,-10.51,.85);
+        // Embudo tallado en la misma malla de roca. No bajar la bóveda.
+        const drop=5.8*(1-THREE.MathUtils.smoothstep(Math.hypot(x-100,z-186),.41,.99));
+        yf-=drop; h+=drop;
+      }
+    }
     D[k] = d; YF[k] = yf; YC[k] = yf + h;
   } };
   field(0, NZ0 + 2);
@@ -92,27 +119,39 @@ export function buildWorld(scene) {
   // ---------- material triplanar de roca ----------
   W.caus = causUniforms();   /* reflejos del agua sobre la roca (los mueve agua.js) */
   const caveMat = (vc) => {
-    const m = new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : 0xb8b0a8, roughness: 0.85, vertexColors: vc });
+    const m = new THREE.MeshStandardMaterial({ color: vc ? 0xffffff : 0xe0d5be, roughness: 0.93, vertexColors: vc });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { tRock: { value: A.tex.dark_rock_02.d }, tRockN: { value: A.tex.dark_rock_02.n }, tFloor: { value: A.tex.gravel_floor_02.d }, tFloorN: { value: A.tex.gravel_floor_02.n } }, W.caus);
+      Object.assign(sh.uniforms, { tVein: { value: A.tex.mossy_rock.d }, tRock: { value: A.tex.dark_rock_02.d }, tRockN: { value: A.tex.dark_rock_02.n }, tFloor: { value: A.tex.gravel_floor_02.d }, tFloorN: { value: A.tex.gravel_floor_02.n } }, W.caus);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;').replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz; vWNrm=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
+          vWPos=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz; vWNrm=inverseTransformDirection(transformedNormal,viewMatrix);
         #else
-          vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vWNrm=normalize(mat3(modelMatrix)*objectNormal);
+          vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vWNrm=inverseTransformDirection(transformedNormal,viewMatrix);
         #endif`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm; uniform sampler2D tRock,tRockN,tFloor,tFloorN;\n' + CAUS_GLSL)
-        .replace('#include <opaque_fragment>', `if(uCaR>0.0){ float cd=distance(vWPos,uCaC); if(cd<uCaR){ float cf=1.0-cd/uCaR; cf=cf*cf*(3.0-2.0*cf); vec2 cp=vWPos.xz*1.5+vWPos.y*vec2(0.9,0.6); outgoingLight+=uCaI*caus(cp,uCaT)*cf*diffuseColor.rgb; } }
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm; uniform sampler2D tVein,tRock,tRockN,tFloor,tFloorN;\n' + CAUS_GLSL)
+        .replace('#include <opaque_fragment>', `
+          // Rebote de luna en el borde y las paredes inmediatas, no una luz global.
+          vec3 toMouth = vec3(30.,8.35,100.)-vWPos;
+          float bounce = 1.-smoothstep(2.,7.,length(toMouth));
+          outgoingLight += diffuseColor.rgb * vec3(0.32,0.53,0.91)*bounce*(0.48+0.52*dot(worldN,normalize(toMouth)));
+          if(uCaR>0.0){ float cd=distance(vWPos,uCaC); if(cd<uCaR){ float cf=1.0-cd/uCaR; cf=cf*cf*(3.0-2.0*cf); vec2 cp=vWPos.xz*1.5+vWPos.y*vec2(0.9,0.6); outgoingLight+=uCaI*caus(cp,uCaT)*cf*diffuseColor.rgb; } }
           #include <opaque_fragment>`)
         .replace('#include <map_fragment>', `
           vec3 wn=normalize(vWNrm); vec3 bw=pow(abs(wn),vec3(4.0)); bw/=(bw.x+bw.y+bw.z);
-          vec2 uvx=vWPos.zy*0.33, uvy=vWPos.xz*0.33, uvz=vWPos.xy*0.33; float upF=smoothstep(0.6,0.85,wn.y);
-          vec4 triCol=texture2D(tRock,uvx)*bw.x+mix(texture2D(tRock,uvy),texture2D(tFloor,uvy*1.6)*vec4(0.75,0.72,0.7,1.0),upF)*bw.y+texture2D(tRock,uvz)*bw.z;
-          diffuseColor.rgb*=triCol.rgb*1.25;`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor*=mix(0.62,1.0,smoothstep(0.02,0.25,triCol.g));')
+          vec2 uvx=vWPos.zy*0.42, uvy=vWPos.xz*0.42, uvz=vWPos.xy*0.42;
+          // Escamas minerales, óxido en los estratos y grava en las bolsas secas.
+          vec3 vein=texture2D(tVein,vWPos.xz*0.136+vWPos.y*vec2(0.057,0.21)).rgb;
+          float seam=smoothstep(0.14,0.30,vein.g);
+          float wet=1.-smoothstep(0.07,0.17,vein.r);
+          float upF=smoothstep(0.62,0.92,wn.y)*(0.34+0.54*smoothstep(0.035,0.25,vein.r));
+          vec4 triCol=texture2D(tRock,uvx)*bw.x+mix(texture2D(tRock,uvy),texture2D(tFloor,uvy*0.88)*vec4(0.39,0.35,0.32,1.),upF)*bw.y+texture2D(tRock,uvz)*bw.z;
+          vec3 strata=mix(vec3(0.89,1.02,1.13),vec3(1.34,1.13,0.92),seam);
+          diffuseColor.rgb*=triCol.rgb*strata*(1.28+1.16*vein.r-0.24*wet);`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor*=mix(0.94,0.57,wet)*(0.91+0.12*seam);')
         .replace('#include <normal_fragment_maps>', `
           vec3 tnx=texture2D(tRockN,uvx).xyz*2.0-1.0, tnz=texture2D(tRockN,uvz).xyz*2.0-1.0;
-          vec3 tny=mix(texture2D(tRockN,uvy).xyz,texture2D(tFloorN,uvy*1.6).xyz,upF)*2.0-1.0;
+          vec3 tny=mix(texture2D(tRockN,uvy).xyz,texture2D(tFloorN,uvy*0.88).xyz,upF)*2.0-1.0;
+          tnx.xy*=1.24; tny.xy*=1.18; tnz.xy*=1.24;
           tnx=vec3(tnx.xy+wn.zy,abs(tnx.z)*wn.x); tny=vec3(tny.xy+wn.xz,abs(tny.z)*wn.y); tnz=vec3(tnz.xy+wn.xy,abs(tnz.z)*wn.z);
           vec3 worldN=normalize(tnx.zyx*bw.x+tny.xzy*bw.y+tnz.xyz*bw.z);
           normal=normalize((viewMatrix*vec4(worldN,0.0)).xyz);`);
@@ -134,6 +173,8 @@ export function buildWorld(scene) {
     for (let j = cj; j < Math.min(cj + CH, NZ - 1); j++) for (let i = ci; i < Math.min(ci + CH, NX - 1); i++) {
       const k = j * NX + i; if (Math.max(D[k], D[k + 1], D[k + NX], D[k + NX + 1]) <= 0) continue;
       const a = vert(i, j, 0), b = vert(i, j + 1, 0), c = vert(i + 1, j, 0), d = vert(i + 1, j + 1, 0); idx.push(a, b, c, c, b, d);
+      // Conservar suelo y navegación, pero dejar libre el perímetro para el brocal.
+      if (Math.abs(OX + (i + 0.5) * CS - N.A.x) < HALF && Math.abs(OZ + (j + 0.5) * CS - N.A.z) < HALF) continue;
       const a2 = vert(i, j, 1), b2 = vert(i, j + 1, 1), c2 = vert(i + 1, j, 1), d2 = vert(i + 1, j + 1, 1); idx.push(a2, c2, b2, c2, d2, b2);
     }
     if (!idx.length) return;
@@ -203,7 +244,6 @@ export function buildWorld(scene) {
   W.zone = (id, x, z, r) => W.zones.push({ id, x, z, r, done: false });
 
   // ---------- estalagmitas / estalactitas ----------
-  const coneG = (flip) => { const g = new THREE.ConeGeometry(0.42, 1.8, 8, 6); g.translate(0, 0.9, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), f = 1 + (fbm(p.getX(i) * 3 + y * 2, p.getZ(i) * 3 + y, 2) - 0.5) * 0.9; p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); } if (flip) g.rotateX(Math.PI); g.computeVertexNormals(); return g; };
   /* piedras y estalactitas: miles de copias. Se reparten en casillas de 24 m (una malla por casilla) para que solo se dibujen las que hay cerca y a la vista,
      también en el mapa de sombras; antes iban todas en una sola malla que se pintaba entera siempre. Devuelve lo justo para poder quitar copias luego (zap) */
   const mk = (g, list) => { const cells = new Map(), where = [], p = new THREE.Vector3(); list.forEach((m, i) => { p.setFromMatrixPosition(m); const k = Math.floor(p.x / 24) + ',' + Math.floor(p.z / 24); let c = cells.get(k); if (!c) cells.set(k, c = []); where[i] = [k, c.length]; c.push(m); });
@@ -211,7 +251,7 @@ export function buildWorld(scene) {
     return { instanceMatrix: {}, setMatrixAt(i, m) { const [k, j] = where[i], im = cells.get(k); im.setMatrixAt(j, m); im.instanceMatrix.needsUpdate = true; } }; };
   /* zonas sin estalagmitas (dentro de las tiendas, bajo las pirámides de cráneos): se encogen a cero las que caen dentro */
   W.noMite = []; W.miteSets = []; const zap = ([im, list], [zx, zz, zr]) => { const p = new THREE.Vector3(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0); list.forEach((m, i) => { p.setFromMatrixPosition(m); if (Math.hypot(p.x - zx, p.z - zz) < zr + Math.hypot(m.elements[0], m.elements[2]) * 0.4) { im.setMatrixAt(i, Z0); im.instanceMatrix.needsUpdate = true; } }); };
-  const mkM = (list) => { const set = [mk(coneG(false), list), list]; W.miteSets.push(set); W.noMite.forEach((z) => zap(set, z)); };
+  const mkM = (list) => { const set = [mk(calcite(false), list), list]; W.miteSets.push(set); W.noMite.forEach((z) => zap(set, z)); };
   W.clearMites = (x, z, r) => { const zz = [x, z, r]; W.noMite.push(zz); W.miteSets.forEach((s) => zap(s, zz)); };
   const mites = [], tites = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
   const mineX = 160, nearNode = (x, z, r) => { for (const k in N) if (Math.hypot(x - N[k].x, z - N[k].z) < r) return true; return false; };
@@ -226,7 +266,7 @@ export function buildWorld(scene) {
     else if (d > 5.5 && !inH && !nearNode(x, z, 4) && rng() < 0.05) { const s = 1.6 + rng() * 1.8; E.set(0, rng() * 6.28, 0); if (!skip) { mites.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.3, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); } }
     if (d > 1.0 && !inH && rng() < 0.5) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + rng() * 3.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + rng() * 0.9; E.set(0, rng() * 6.28, 0); skip || tites.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } }
   }
-  mkM(mites); { const ts = [mk(coneG(true), tites), tites]; W.clearTites = (x, z, r) => zap(ts, [x, z, r]); }   /* quita las estalactitas de un sitio */
+  mkM(mites); { const ts = [mk(calcite(true), tites), tites]; W.clearTites = (x, z, r) => zap(ts, [x, z, r]); }   /* quita las estalactitas de un sitio */
 
   // ---------- hongos bioluminiscentes ----------
   { const list = []; for (let n = 0; n < 2600 && list.length < 900; n++) { const x = OX + rng() * NX * CS, z = OZ + rng() * NZ0 * CS, d = W.dist0(x, z); if (d < 0.25 || d > 0.9 || x > mineX) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + rng() * h * 0.8; const c = 4 + (rng() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + rng() * 0.05; list.push(new THREE.Matrix4().compose(V.set(x + (rng() - 0.5) * 0.5, y0 + (rng() - 0.5) * 0.4, z + (rng() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
@@ -235,12 +275,7 @@ export function buildWorld(scene) {
   // ---------- agua ----------
   scene.add(makeWater(W, WATER_Y));   /* superficie y reflejos: agua.js */
 
-  // ---------- luz del agujero de caída ----------
-  { const y0 = W.terrainY(N.A.x, N.A.z), y1 = W.ceilY(N.A.x, N.A.z); const g = new THREE.CylinderGeometry(1.9, 2.7, y1 - y0, 24, 1, true); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x4a6a9a, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })); m.position.set(N.A.x, (y0 + y1) / 2, N.A.z); scene.add(m);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(2.0, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.8, 1.6) })); hole.rotation.x = Math.PI / 2; hole.position.set(N.A.x, y1 - 0.25, N.A.z); scene.add(hole);
-    const moon = new THREE.SpotLight(0x6f8fc8, 14, 30, 0.34, 1, 1.2); moon.position.set(N.A.x, y1 - 0.5, N.A.z); moon.target.position.set(N.A.x, y0, N.A.z); scene.add(moon, moon.target); W.hole = { disc: hole, moon, shaft: m, x: N.A.x, z: N.A.z, y0, y1, r: 2.0, big: true,
-      /* el agujero empieza pequeño (por donde cayó Dani) y el derrumbe lo deja grande, con más rocas debajo: es el mismo por el que luego se asoma el sheriff */
-      set(big) { const k = big ? 1 : 0.56, h = W.hole; h.big = big; h.r = 2.0 * k; hole.scale.setScalar(k); m.scale.set(k, 1, k); moon.angle = big ? 0.34 : 0.21; moon.intensity = big ? 14 : 10; if (W.pile) for (const r of W.pile.children) r.visible = big || Math.hypot(r.position.x, r.position.z) < 1.5; if (h.extra) h.extra.visible = big; } }; }
+  W.hole = buildShaft(W, scene, N.A);
 
   // ---------- fuentes de luz fijas (pool de 3 luces puntuales para las más cercanas) ----------
   W.sources = []; W.lampPool = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff9a3c, 0, 13, 1.8); scene.add(l); W.lampPool.push(l); }
@@ -271,14 +306,15 @@ export function buildWorld(scene) {
             E.set((dr() - 0.5) * 0.25, dr() * 6.28, (dr() - 0.5) * 0.25); ml.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.1, z), Q.setFromEuler(E), S.set(s, s * (0.8 + dr() * 1.2), s)).clone()); }
           else if (d > 5.5 && !nearNode(x, z, 4) && dr() < 0.07) { const s = 1.6 + dr() * 2.2; E.set(0, dr() * 6.28, 0); ml.push(new THREE.Matrix4().compose(V.set(x, W.terrainY(x, z) - 0.2, z), Q.setFromEuler(E), S.set(s, s * 1.4, s)).clone()); W.addCol(x - s * 0.38, z - s * 0.38, x + s * 0.38, z + s * 0.38); }
           if (d > 1.0 && dr() < 0.55) { const h = W.ceilY(x, z) - W.terrainY(x, z), len = Math.min(0.5 + dr() * 4.5, h - 2.5); if (len > 0.3) { const s = len / 1.8, w = 0.5 + dr() * 0.9; E.set(0, dr() * 6.28, 0); tl.push(new THREE.Matrix4().compose(V.set(x, W.ceilY(x, z) + 0.15, z), Q.setFromEuler(E), S.set(w * Math.min(1.6, s + 0.4), s, w * Math.min(1.6, s + 0.4))).clone()); } } }
-        mkM(ml); mk(coneG(true), tl);
+        mkM(ml); mk(calcite(true), tl);
         for (let n = 0; n < 1500 && fl.length < 520; n++) { const x = 92 + dr() * 110, z = 161 + dr() * 72, d = W.dist(x, z); if (d < 0.25 || d > 0.9) continue; const h = W.ceilY(x, z) - W.terrainY(x, z), y0 = W.terrainY(x, z) + dr() * h * 0.8, c = 4 + (dr() * 7 | 0); for (let i = 0; i < c; i++) { const s = 0.02 + dr() * 0.05; fl.push(new THREE.Matrix4().compose(V.set(x + (dr() - 0.5) * 0.5, y0 + (dr() - 0.5) * 0.4, z + (dr() - 0.5) * 0.5), Q.identity(), S.set(s, s, s)).clone()); } }
         { const im = new THREE.InstancedMesh(W.fungi.geometry, W.fungi.material, fl.length); im.visible = false; fl.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; scene.add(im); }
         { const sr = mulberry(6262), list = []; for (let n = 0; n < 7000 && list.length < 110; n++) { const x = 92 + sr() * 110, z = 161 + sr() * 72, d = W.dist(x, z); if (d < 0.45 || d > 1.3 || W.blocked(x, z, 0.2)) continue; shroomCluster(W, sr, x, z, list); } shrooms(W, list); }
-        buildDeep(W, dr); W.deepReady = true; if (W.onDeep) W.onDeep(); }
+        buildDeep(W, dr); buildMoonLip(W); W.deepReady = true; if (W.onDeep) W.onDeep(); }
     } while (all && !W.deepReady); };
 
   W.update = (dt, time, camPos) => {
+    W.hole.update(time, camPos);
     for (const f of W.anim) f(dt, time);
     for (const o of W.cull) o.visible = Math.abs(o.position.x - camPos.x) + Math.abs(o.position.z - camPos.z) < 58;
     for (const d of W.doors) { const tgt = d.open ? 1 : 0; if (d.t !== tgt) { d.t = clamp(d.t + Math.sign(tgt - d.t) * dt * 1.6, 0, 1); d.apply(d.t); } }
@@ -441,32 +477,29 @@ function ragMesh(wd, dp, seed) { const R = mulberry(seed), g = new THREE.PlaneGe
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), u = x * Math.cos(a1) + z * Math.sin(a1), v = x * Math.cos(a2) + z * Math.sin(a2), edge = Math.max(Math.abs(x) / (wd / 2), Math.abs(z) / (dp / 2)); let y = Math.abs(Math.sin(u * k1 + a3)) * 0.04 + Math.abs(Math.sin(v * k2 + a1)) * 0.022 + Math.sin((x + z) * 9 + a2) * 0.006; y *= 1 - 0.75 * edge * edge * edge; p.setY(i, y + 0.004); p.setX(i, x * (1 - 0.10 * Math.abs(Math.sin(v * k2)))); }
   g.computeVertexNormals(); _ragMat = _ragMat || new THREE.MeshStandardMaterial({ map: ragTex(), roughness: 1, side: THREE.DoubleSide, alphaTest: 0.5 }); const m = new THREE.Mesh(g, _ragMat); m.castShadow = true; m.receiveShadow = true; return m; }
 export function itemVisual(item) {
+  if (['pilas','campana','senuelo','venda','trampa_flash'].includes(item)) return fieldGear(item);
   if (item === 'tela') { const g = new THREE.Group(), a = ragMesh(0.44, 0.34, 71), b = ragMesh(0.3, 0.24, 97); b.position.set(0.07, 0.022, 0.05); b.rotation.y = 0.9; g.add(a, b); return g; }
   if (ITEM_PROP[item] && hasProp(ITEM_PROP[item][0])) { const [k, size, flat] = ITEM_PROP[item], g = new THREE.Group(), m = prop(k, size); if (flat) { const b = m.geometry.boundingBox; if (b.max.x - b.min.x < b.max.z - b.min.z) m.rotation.z = Math.PI / 2; else m.rotation.x = Math.PI / 2; } g.add(m); return ground(g); }
   if (item === 'hacha' && A.fps && A.fps.hacha) { const g = new THREE.Group(), m = fpsMesh('hacha', true); m.castShadow = true; m.rotation.x = Math.PI / 2; g.add(m); return ground(g); }   // la misma hacha que empuña Dani, tumbada
   if (ITEM_MODEL[item]) { const o = spawn(ITEM_MODEL[item][0], ITEM_MODEL[item][1]); return o; }
   const g = new THREE.Group(), add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   switch (item) {
-    case 'pilas': add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0xb87333, 0.35, { metalness: 0.7 }), -0.02, 0.014, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), stdc(0x222222, 0.4, { metalness: 0.5 }), 0.02, 0.014, 0.03, 0, Math.PI / 2 + 0.4); break;
     case 'escopeta': { const wood = stdc(0x4a2c18, 0.6), steel = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.35, metalness: 0.8 });   // culata hacia +z, cañones hacia -z
       add(new THREE.BoxGeometry(0.042, 0.1, 0.3), wood, 0, 0.022, 0.3, 0.16); add(new THREE.BoxGeometry(0.04, 0.06, 0.12), wood, 0, 0.035, 0.1, 0.5); add(new THREE.BoxGeometry(0.048, 0.066, 0.2), steel, 0, 0.07, -0.04);
       for (const sx of [-0.0135, 0.0135]) add(new THREE.CylinderGeometry(0.0135, 0.0135, 0.56, 10), steel, sx, 0.082, -0.42, Math.PI / 2); add(new THREE.BoxGeometry(0.05, 0.034, 0.26), wood, 0, 0.056, -0.3);
       add(new THREE.TorusGeometry(0.026, 0.004, 5, 12, Math.PI), steel, 0, 0.036, 0.0, 0, Math.PI).rotation.y = Math.PI / 2; add(new THREE.BoxGeometry(0.006, 0.03, 0.008), steel, 0, 0.03, -0.005, 0.3); break; }
     case 'cartuchos': for (let i = 0; i < 5; i++) { const a = i * 1.3, x = Math.cos(a) * 0.035 * (i ? 1 : 0), z = Math.sin(a) * 0.035 * (i ? 1 : 0); add(new THREE.CylinderGeometry(0.0105, 0.0105, 0.05, 8), stdc(0xa01c14, 0.5), x, 0.027, z); add(new THREE.CylinderGeometry(0.0112, 0.0112, 0.012, 8), new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.35, metalness: 0.8 }), x, 0.006, z); } break;
     case 'bengala': { const f = flareMesh(false); f.position.set(0, 0.036, 0); f.rotation.y = 0.5; const f2 = flareMesh(false); f2.position.set(0.05, 0.036, 0.03); f2.rotation.y = 0.95; g.add(f, f2); g.traverse(o => o.castShadow = true); } break;
-    case 'venda': add(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), stdc(0xe8e4d8, 0.95), 0, 0.035, 0, 0, Math.PI / 2); break;
     case 'tela': add(new THREE.BoxGeometry(0.28, 0.035, 0.2), stdc(0x6a5a4a, 1), 0, 0.02, 0); add(new THREE.BoxGeometry(0.22, 0.03, 0.18), stdc(0x7a6850, 1), 0.02, 0.05, 0.01, 0, 0.1); break;
     case 'cuerda': add(new THREE.TorusGeometry(0.13, 0.025, 8, 20), stdc(0xa89060, 1), 0, 0.03, 0, Math.PI / 2); add(new THREE.TorusGeometry(0.11, 0.025, 8, 20), stdc(0x9a8050, 1), 0.01, 0.07, 0, Math.PI / 2); break;
-    case 'estaca': for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.025, 0.7, 6), stdc(0x5a4028, 1), i * 0.05 - 0.05, 0.03 + i * 0.01, 0, Math.PI / 2 + 0.05 * i, i * 0.15); break;
+    case 'estaca': for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.025, 0.7, 6), worn('wood'), i * 0.05 - 0.05, 0.03 + i * 0.01, 0, Math.PI / 2 + 0.05 * i, i * 0.15); break;
     case 'latas': if (has('can_rusted')) { for (let i = 0; i < 3; i++) { const c = spawn('can_rusted', 0.62); c.position.set(i * 0.085 - 0.08, i === 2 ? 0.035 : 0, (i % 2) * 0.07); if (i === 2) c.rotation.z = Math.PI / 2; c.rotation.y = i * 2.1; g.add(c); } break; } for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 12), stdc(0x8a8a82, 0.35, { metalness: 0.9 }), i * 0.08 - 0.08, 0.05, (i % 2) * 0.06); break;
-    case 'llave': add(new THREE.TorusGeometry(0.018, 0.005, 6, 12), stdc(0xb09040, 0.3, { metalness: 1 }), 0, 0.006, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.05, 0.006, 0.008), stdc(0xb09040, 0.3, { metalness: 1 }), 0.04, 0.006, 0); break;
-    case 'fusible': add(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 10), stdc(0xd8e8e8, 0.1, { metalness: 0.2, transparent: true, opacity: 0.7 }), 0, 0.02, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10), stdc(0xb09040, 0.3, { metalness: 1 }), 0.045, 0.02, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10), stdc(0xb09040, 0.3, { metalness: 1 }), -0.045, 0.02, 0, 0, Math.PI / 2); break;
+    case 'llave': add(new THREE.TorusGeometry(0.018, 0.005, 6, 12), worn('brass'), 0, 0.006, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.05, 0.006, 0.008), worn('brass'), 0.04, 0.006, 0); break;
+    case 'fusible': add(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 10), stdc(0xd8e8e8, 0.1, { metalness: 0.2, transparent: true, opacity: 0.7 }), 0, 0.02, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10), worn('brass'), 0.045, 0.02, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10), worn('brass'), -0.045, 0.02, 0, 0, Math.PI / 2); break;
     case 'powerbank': add(new THREE.BoxGeometry(0.07, 0.02, 0.14), stdc(0x15151a, 0.3), 0, 0.01, 0); break;
     case 'dinamita': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), stdc(0x9a2018, 0.8), i * 0.042 - 0.042, 0.02, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.14, 0.045, 0.03), stdc(0x111111, 0.9), 0, 0.02, 0); break;
     case 'spray': if (has('lubricant_spray')) { const c = spawn('lubricant_spray', 1.25); c.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setRGB(1, 0.45, 0.4); } }); g.add(c); break; } add(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 12), stdc(0xb01818, 0.4), 0, 0.09, 0); break;
     case 'bomba_reloj': { const d = itemVisual('dinamita'); g.add(d); const c = spawn('alarm_clock_01'); c.position.set(0, hasProp('dinamita') ? 0.07 : 0.045, 0); c.scale.multiplyScalar(0.8); g.add(c); break; }
-    case 'senuelo': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); add(new THREE.TorusGeometry(0.05, 0.006, 5, 14), stdc(0x8a7a5a, 1), 0.04, 0.008, 0.02, Math.PI / 2); break;
-    case 'campana': add(new THREE.SphereGeometry(0.03, 10, 8), stdc(0xc8a040, 0.3, { metalness: 1 }), 0, 0.03, 0); break;
     default: add(new THREE.BoxGeometry(0.21, 0.004, 0.29), stdc(item === 'foto' ? 0xe8e6e0 : 0xd8cfae, 1), 0, 0.004, 0);
   }
   return g;
@@ -510,7 +543,9 @@ function buildDeep(W, R) {
 function buildDecor(W) {
   const { N, scene } = W, R = W.rng;
   // --- A: sala de la caída
-  { const g = new THREE.Group(); for (let i = 0; i < 22; i++) { const s = 0.4 + R() * 1.0, r = rock(W, s), a = R() * 6.28, d = R() * 2.4; r.position.set(Math.cos(a) * d, (2.4 - d) * 0.24 - s * 0.14, Math.sin(a) * d); r.rotation.set((R() - 0.5) * 0.7, R() * 6, (R() - 0.5) * 0.7); g.add(r); } g.position.set(N.A.x, W.terrainY(N.A.x, N.A.z), N.A.z); scene.add(g); W.pile = g; W.hole.set(false); W.addCol(N.A.x - 1.3, N.A.z - 1.3, N.A.x + 1.3, N.A.z + 1.3); }
+  { const g = new THREE.Group(); for (let i = 0; i < 22; i++) { const s = 0.4 + R() * 1.0, r = rock(W, s), a = R() * 6.28, d = R() * 2.4; const dx = Math.cos(a) * d, dz = Math.sin(a) * d;
+      const floor = W.terrainY(N.A.x + dx, N.A.z + dz) - W.hole.y0;
+      r.position.set(dx, floor + Math.max(0, 1.25 - d) * 0.20 - s * 0.11, dz); r.rotation.set((R() - 0.5) * 0.7, R() * 6, (R() - 0.5) * 0.7); g.add(r); } g.position.set(N.A.x, W.terrainY(N.A.x, N.A.z), N.A.z); scene.add(g); W.pile = g; W.hole.set(false); W.addCol(N.A.x - 1.3, N.A.z - 1.3, N.A.x + 1.3, N.A.z + 1.3); }
   addNote(W, 'n_poster', 'poster', N.A.x + 3.2, N.A.z + 2.5, { photo: 1 });
   rockPile(W, 'rk_a', N.A.x - 3, N.A.z - 2.5);
   addPickup(W, 'p_a_venda', 'venda', 1, N.A.x + 2.2, N.A.z - 3.2);
@@ -571,12 +606,8 @@ function buildDecor(W) {
     addPickup(W, 'p_h_estaca', 'estaca', 2, h.x0 - 5.6, h.z0 - 1.6); addPickup(W, 'p_h_estaca2', 'estaca', 1, h.x1 + 3, h.z1 + 2); rockPile(W, 'rk_h', h.x0 - 9, 104); rockPile(W, 'rk_h2', h.x1 + 5, 92);
     W.place('Barrel_01', h.x0 + 3, h.z0 - 1.2, 0); W.place('wooden_crate_02', h.x0 + 4.2, h.z0 - 1.3, 0.4); }
   // --- mina: puntales, raíles, verja
-  { const wm = mat('weathered_plank_siding', 0.5, 2), rm = mat('rusty_metal_02', 4, 0.2), path = [N.I, N.J, N.K];
-    for (let s = 0; s < 2; s++) { const a = path[s], b = path[s + 1], L = Math.hypot(b.x - a.x, b.z - a.z), ang = Math.atan2(b.x - a.x, b.z - a.z);
-      for (let d = 1.5; d < L - (s ? 5 : 0); d += 3.2) { const x = a.x + (b.x - a.x) * d / L, z = a.z + (b.z - a.z) * d / L, y = W.floorY(x, z), g = new THREE.Group();
-        for (const sd of [-1, 1]) { const p = new THREE.Mesh(boxUV(0.2, 2.5, 0.2, 1), wm); p.position.set(sd * 1.5, 1.25, 0); p.rotation.z = -sd * 0.05; g.add(p); } const top = new THREE.Mesh(boxUV(3.5, 0.22, 0.22, 1), wm); top.position.y = 2.55; g.add(top);
-        g.position.set(x, y - 0.05, z); g.rotation.y = ang; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); }
-      for (const sd of [-0.45, 0.45]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, L), rm); const mx = (a.x + b.x) / 2 + Math.cos(ang) * sd, mz = (a.z + b.z) / 2 - Math.sin(ang) * sd; r.position.set(mx, (W.floorY(a.x, a.z) + W.floorY(b.x, b.z)) / 2 + 0.06, mz); r.rotation.y = ang; r.rotation.x = -Math.atan2(W.floorY(b.x, b.z) - W.floorY(a.x, a.z), L); r.rotation.order = 'YXZ'; scene.add(r); } }
+  {
+    mineFrames(W, [N.I, N.J, N.K]);
     // verja
     const gx = N.I.x + 3.5, gy = W.floorY(gx, 97.4), gate = new THREE.Group(), bm = stdc(0x2a2420, 0.6, { metalness: 0.8 });
     if (has('large_iron_gate')) { for (const zz of [-1.62, 1.62]) { const gt = spawn('large_iron_gate', 1.1); gt.rotation.y = Math.PI / 2; gt.position.set(0, 0, zz); gate.add(gt); } } else { for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.2, 6), bm); b.position.set(0, 1.6, -3 + i * 0.4); gate.add(b); } for (const y of [0.3, 1.6, 2.9]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 6.4), bm); b.position.y = y; gate.add(b); } }
@@ -596,4 +627,36 @@ function buildDecor(W) {
     W.fuseLight = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0x220000 })); W.fuseLight.position.set(k.x + 0.6, ky + 1.2, k.z - 1.3); scene.add(W.fuseLight);
     W.addInter({ id: 'fusebox', kind: 'fusebox', pos: new THREE.Vector3(k.x + 0.5, ky + 1.3, k.z - 1.4), r: 2 }); W.addInter({ id: 'elevator', kind: 'elevator', pos: new THREE.Vector3(k.x + 2, ky + 1.2, k.z), r: 2.2 });
     W.addLamp(k.x - 2, k.z + 2.5, undefined, 'l_mine'); addNote(W, 'n_final', 'final', k.x - 1.6, k.z + 1.6); W.zone('z_end', k.x, k.z, 5); corpse(W, k.x - 2.5, k.z + 2, 2, 0xc8a020); }
+}
+
+function buildMoonLip(W) {
+  const x=100,z=186,y=W.floorY(x-1.42,z),R=mulberry(1952);
+  const lip=new THREE.Group(), dark=mat('dark_rock_02'), line=mat('concrete_wall_008');
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(.82,32),new THREE.MeshBasicMaterial({color:0x010407}));
+  disc.rotation.x=-Math.PI/2; disc.position.set(x,y-3.9,z);lip.add(disc);
+  const ropeM=mat('denim_fabric_03'),top=W.ceilY(x+.17,z-.26)+.2;
+  const cord=(a,b,r)=>{
+    const dir=b.clone().sub(a),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.85,dir.length(),8),ropeM);
+    o.position.lerpVectors(a,b,.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());lip.add(o);
+  };
+  const end=new THREE.Vector3(x+.08,y+.47,z-.2);
+  cord(new THREE.Vector3(x+.17,top,z-.26),end,.027);
+  for(let i=0;i<6;i++)cord(end,new THREE.Vector3(x+.05+R()*.09,y+.26+R()*.14,z-.24+R()*.08),.008);
+  const chip=new THREE.DodecahedronGeometry(1);
+  for(let i=0;i<17;i++){
+    const a=R()*Math.PI*2,r=1.04+R()*.22,s=.046+R()*.15;
+    const px=x+r*Math.cos(a),pz=z+r*Math.sin(a);
+    const o=new THREE.Mesh(chip,i%6?dark:line);
+    o.position.set(px,W.floorY(px,pz)+.015,pz);o.scale.set(s*1.6,s*.64,s);
+    o.rotation.set(R()*.48,R()*6,R()*.51);lip.add(o);
+  }
+  W.addCol(x-1,z-1,x+1,z+1);
+  W.addInter({id:'sima_luna',kind:'descent',pos:new THREE.Vector3(x-.51,y+.62,z),r:2.55});
+  // Tres costuras de calcita, sin brillo de objeto de misión.
+  for(let i=0;i<3;i++){
+    const px=99.45+i*.21,pz=191.07;
+    const o=new THREE.Mesh(boxUV(.065,.82,.055),line);
+    o.position.set(px,W.floorY(px,pz)+.61,pz);o.rotation.z=i===1?.23:-.23;lip.add(o);
+  }
+  W.scene.add(lip);
 }

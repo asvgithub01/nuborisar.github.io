@@ -1,3 +1,4 @@
+import { stone } from './field-gear.js';
 import * as THREE from 'three';
 import { makeHand, POSES, fpsMesh, flareMesh, setGlow, glowOn } from './hands.js';
 import { spawn, glowTex } from './assets.js';
@@ -15,7 +16,8 @@ export const GEAR = {
 };
 
 export function makePlayer(G) {
-  const cam = G.camera, W = G.world, A = G.audio;
+  let W = G.world;
+  const cam = G.camera, A = G.audio;
   const P = {
     pos: new THREE.Vector3(W.N.A.x + 3, 0, W.N.A.z + 0.5), yaw: -Math.PI / 2, pitch: 0, eyeCur: 1.65, crouch: false, health: 100, stamina: 1, flashOn: false, batt: 100, lighterOn: false, torchOn: false, nv: false, phone: 65,
     weapon: null, headTop: 0, glitchIn: 35, glitch: 0, glitchOff: 0, noise: 0, bites: 0, upg: { campana: false, casco: false, mochila: false, botas: false, cantimplora: false }, vel: new THREE.Vector3(), stepAcc: 0, stepN: 0, cd: 0, swing: 0, bob: 0, shake: 0, helmCd: 0, frozen: false, alive: true, dmgFx: 0, target: null, proj: [], pantT: 0,
@@ -24,11 +26,11 @@ export function makePlayer(G) {
   // --- luces
   const cookie = (() => { const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const cx = cv.getContext('2d'), im = cx.createImageData(n, n), sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = (x + 0.5) / n * 2 - 1, dy = (y + 0.5) / n * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-      const hot = 1 - sm(0.12, 0.5, r), corona = (1 - sm(0.8, 0.98, r)) * (0.3 + 0.018 * Math.cos(r * 26) * sm(0.3, 0.5, r)), rim = Math.exp(-(((r - 0.86) / 0.035) ** 2)) * 0.1, dip = Math.exp(-(((r - 0.43) / 0.05) ** 2)) * 0.05;
+      const hot = 1 - sm(0.12, 0.5, r), corona = (1 - sm(0.44, 1, r)) * (0.38 + 0.018 * Math.cos(r * 26) * sm(0.3, 0.5, r)), rim = Math.exp(-(((r - 0.86) / 0.063) ** 2)) * 0.028, dip = Math.exp(-(((r - 0.43) / 0.05) ** 2)) * 0.05;
       const blot = 1 + 0.05 * Math.sin(a * 3 + 1.3) * sm(0.2, 0.7, r) + 0.03 * Math.sin(a * 7 + r * 9);
       const v = Math.max(0, (hot * 0.6 + corona + rim - dip) * blot), k = (y * n + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.min(255, Math.pow(v, 1 / 2.2) * 255); im.data[k + 3] = 255; }
     cx.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.66, 0.12, 1.45); spot.map = cookie; spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; spot.shadow.radius = 1.6; cam.add(spot, spot.target);
+  const spot = new THREE.SpotLight(0xfff1dc, 0, 45, 0.72, 0.39, 1.45); spot.map = cookie; spot.position.set(-0.22, -0.18, -0.6); spot.target.position.set(-0.18, -0.15, -1.6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.25; spot.shadow.camera.far = 42; spot.shadow.bias = -0.0006; spot.shadow.normalBias = 0.03; spot.shadow.radius = 1.6; cam.add(spot, spot.target);
   /* las sombras de la linterna solo se calculan hasta 26 m (la luz llega a 45): más lejos no se distinguen, y así se dibuja la mitad de cosas en el mapa de sombras y este gana precisión */
   { const um = spot.shadow.updateMatrices; spot.shadow.updateMatrices = function (light) { const d = light.distance; light.distance = 26; um.call(this, light); light.distance = d; }; }
   const pt = new THREE.PointLight(0xff8a3a, 0, 9, 1.5); pt.position.set(-0.13, 0.02, -0.6); cam.add(pt); P.spot = spot; P.pt = pt;
@@ -53,7 +55,7 @@ export function makePlayer(G) {
   if (hasProp('revolver')) { const g = new THREE.Group(), m = prop('revolver', 1); m.rotation.y = Math.PI; g.add(m); held.pistola = prep(g, 0.25); }   // revólver del usuario: el modelo apunta a -x y aquí el frente es +x
   else { const m = spawn('service_pistol'), out = []; m.traverse(o => { if (o.isMesh && !/(pistol|slide|hammer|trigger)_a$/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent()); held.pistola = prep(m, 0.2); }   // el modelo trae dos pistolas y cargadores sueltos: solo una held.pistola.position.set(0.2, -0.17, -0.42);
   held.spray = prep(itemVisual('spray'), 0.2); held.spray.position.set(0.22, -0.2, -0.4);
-  { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05, 0), W.rockMatI); held.piedra = prep(r, 0.1); held.piedra.position.set(0.22, -0.18, -0.4); }
+  { const r = stone(); held.piedra = prep(r, 0.1); held.piedra.position.set(0.22, -0.18, -0.4); }
   // escopeta del usuario: el modelo viene con los cañones hacia -x; aquí van hacia -z, con el gatillo en el origen
   if (hasProp('escopeta')) { const g = new THREE.Group(), m = prop('escopeta', 1.1); m.rotation.y = -Math.PI / 2; m.position.set(0, -0.125, -0.14); g.add(m); held.escopeta = g; } else held.escopeta = itemVisual('escopeta'); held.escopeta.traverse(m => { m.castShadow = false; m.frustumCulled = false; }); held.escopeta.visible = false;
   for (const k of ['lighter', 'pistola', 'spray', 'piedra', 'escopeta']) glowOn(held[k]);
@@ -67,6 +69,10 @@ export function makePlayer(G) {
   const flareMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.2, 0.5) }), flareGlow = new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color(5, 0.9, 0.35), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   P.throwFlare = (from, v) => { const m = new THREE.Group(), st = flareMesh(true), tip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), flareMat), gl = new THREE.Sprite(flareGlow); st.rotation.y = -Math.PI / 2; st.position.set(-0.05, 0.02, 0); tip.position.x = 0.15; gl.position.x = 0.15; gl.scale.setScalar(0.5); m.add(st, tip, gl); m.position.copy(from); G.scene.add(m);
     if (P.flares.length >= flarePool.length) { const o = P.flares.shift(); G.scene.remove(o.m); o.l.intensity = 0; } const l = flarePool.find(q => !P.flares.some(f => f.l === q)); const f = { m, l, t: 60, hiss: 2, fly: true }; P.flares.push(f); P.proj.push({ m, v, flare: f }); };
+  P.changeWorld = world => {
+    W=world; P.clearLoose(); P.proj.length=0; P.flares.length=0;
+    for(const light of flarePool){light.intensity=0;G.scene.add(light);}
+  };
   P.held = held;
   // dónde va cada mano en la vista: p = muñeca, F = hacia dónde apunta el antebrazo, T = hacia dónde queda el lado del pulgar, dev = giro de la muñeca, pose = cómo cierra los dedos
   const VIEW = { flash: { p: [-0.17, -0.2, -0.36], F: [0.8, 0.35, -0.45], T: [0.38, 0.35, -1], dev: -0.35, pose: 'linterna' }, lighter: { p: [-0.19, -0.2, -0.38], F: [0.4, 0.3, -0.87], T: [0.15, 1, -0.1], dev: 0, pose: 'mango' }, torch: { p: [-0.34, -0.4, -0.46], F: [0.3, 0.5, -0.81], T: [-0.12, 1, -0.22], dev: -0.5, pose: 'mango' },
@@ -78,7 +84,7 @@ export function makePlayer(G) {
     hF.set(c.F[0], c.F[1], c.F[2]).normalize(); hT.set(c.T[0], c.T[1], c.T[2]); hT.addScaledVector(hF, -hT.dot(hF)).normalize(); hX.copy(hT).multiplyScalar(H.mirror ? 1 : -1); hZ.crossVectors(hX, hF); H.g.quaternion.setFromRotationMatrix(hM.makeBasis(hX, hF, hZ));
     H.g.position.set(c.p[0], c.p[1] - (1 - e) * 0.3, c.p[2]).addScaledVector(hF, -0.205);
     if (rot) { hQ.setFromEuler(hE.set(rot[0], rot[1], rot[2])); hP.set(c.p[0] * 1.3, c.p[1] - 0.22, c.p[2] + 0.3); H.g.position.sub(hP).applyQuaternion(hQ).add(hP); H.g.quaternion.premultiply(hQ); } };
-  P.placeHands = (dt) => { setGlow(P.glowDbg || (P.flashOn ? 0.2 : P.torchOn ? 0.2 : P.lighterOn ? 0.14 : 0.035)); const sw = Math.sin(P.swing * Math.PI), st = 1 - P.swing, sm = (x) => x * x * (3 - 2 * x), chop = P.swing <= 0 ? 0 : st < 0.22 ? 0.4 * Math.sin(st / 0.22 * 1.5708) : st < 0.5 ? 0.4 - 1.25 * sm((st - 0.22) / 0.28) : -0.85 * (1 - sm((st - 0.5) / 0.5)), lw = P.flashOn ? 'flash' : P.torchOn && !P.nv ? 'torch' : (P.lighterOn && !P.nv ? 'lighter' : null), rw = P.weapon;
+  P.placeHands = (dt) => { setGlow(P.glowDbg || (P.flashOn ? 0.2 : P.torchOn ? 0.2 : P.lighterOn ? 0.14 : 0.035)); const sw = Math.sin(P.swing * Math.PI), st = 1 - P.swing, sm = (x) => x * x * (3 - 2 * x), chop = P.swing <= 0 ? 0 : st < 0.22 ? 0.4 * Math.sin(st / 0.22 * 1.5708) : st < 0.5 ? 0.4 - 1.25 * sm((st - 0.22) / 0.28) : -0.85 * (1 - sm((st - 0.5) / 0.5)), lw = P.flashOn ? 'flash' : P.torchOn && !P.nv ? 'torch' : (P.lighterOn && !P.nv ? 'lighter' : null), rw = G.twist?.locked ? null : P.weapon;
     held.flash.visible = lw === 'flash'; held.lighter.visible = lw === 'lighter'; held.torch.visible = lw === 'torch'; for (const w of ['hacha', 'pistola', 'escopeta', 'spray', 'piedra', 'bengala']) held[w].visible = rw === w;
     HL.g.visible = !!lw; if (lw === 'torch') { const c = VIEW.torch, q = VIEW.torchNow || (VIEW.torchNow = { ...c, p: [0, 0, 0] }), u = 1 - P.torchK; q.p[0] = c.p[0] + (TB.x - TN.x) * u; q.p[1] = c.p[1] + (TB.y - TN.y) * u; q.p[2] = c.p[2] + (TB.z - TN.z) * u; place(HL, q, dt); } else if (lw) place(HL, VIEW[lw], dt); else HL.up = 0;
     HR.g.visible = !!rw; if (rw) place(HR, VIEW[rw], dt, rw === 'hacha' ? [chop, -chop * 0.25, -chop * 0.2] : rw === 'pistola' ? [sw * 0.4, 0, 0] : rw === 'escopeta' ? [sw * 0.55, 0, 0] : rw === 'piedra' || rw === 'bengala' ? [-sw * 0.9, 0, 0] : rw === 'spray' ? [0, 0, 0] : null); else HR.up = 0; if (P.wasW !== rw) { P.wasW = rw; HR.up = 0; } };
@@ -94,16 +100,19 @@ export function makePlayer(G) {
     else { P.lighterOn = !P.lighterOn; if (P.lighterOn) { P.flashOn = P.torchOn = false; A.play('lighter'); P.emit(2.5); } }
   };
   P.reload = () => { if (!G.inv.has('pilas')) return G.toast('No te quedan pilas'); if (P.batt > 95) return G.toast('La linterna está cargada'); G.inv.take('pilas'); P.batt = 100; A.play('flick'); A.play('clack', { vol: 0.4 }); P.emit(3); G.toast('Pilas cambiadas · linterna al 100%'); };
-  P.equip = (w) => { if (w && !G.inv.has(w === 'pistola' ? 'pistola' : w)) return; P.weapon = P.weapon === w ? null : w; A.play('zip', { vol: 0.3 }); };
+  P.equip = (w) => { if (G.twist?.locked) return; if (w && !G.inv.has(w === 'pistola' ? 'pistola' : w)) return; P.weapon = P.weapon === w ? null : w; A.play('zip', { vol: 0.3 }); };
   P.hurt = (d) => { if (!P.alive) return; if (G.test) { P.dmgFx = 0.6; P.shake = 0.3; A.play('hurt'); return; } P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
 
   // el hacha se va manchando de sangre con los golpes
   P.bloody = () => { const k = G.flags.gore || 0; held.hacha.traverse(m => { if (m.isMesh && m.material.color) m.material.color.setRGB(1, 1 - 0.62 * k, 1 - 0.68 * k); }); };
   P.attack = () => {
+    if (G.twist?.locked || G.state !== 'play' || G.inv.isOpen) return;
     if (G.build) return G.buildPlace();
-    if (P.cd > 0 || P.frozen || !P.weapon) return; const E = G.enemies, d = P.dir();
-    const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
-    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55, { by: 'hacha' })); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }
+    if (P.cd > 0 || P.frozen || !P.weapon) return;
+    if (P.weapon==='hacha' && P.target?.id==='luna_tablas' && P.target.on) return G.moon.interact(P.target);
+    const E = G.enemies, d = P.dir();
+    const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (!E.canHit || E.canHit(e,d,range)) && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
+    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { if (G.twist?.locked || G.state !== "play" || G.enemies !== E) return; const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55, { by: 'hacha' })); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }
         else { // cuerpos: enemigos muertos, excursionistas tendidos y colgados; se les puede seguir dando (salpica, suena y los colgados se balancean)
           const f2 = new THREE.Vector3(d.x, 0, d.z).normalize(), near = (x, z) => { const dx = x - P.pos.x, dz = z - P.pos.z, l = Math.hypot(dx, dz); return l < 2.1 && (l < 0.9 || (dx * f2.x + dz * f2.z) / l > 0.55); };
           const body = E.list.find(e => e.state === 'dead' && near(e.pos.x, e.pos.z)), b = body ? { x: body.pos.x, z: body.pos.z, y: body.pos.y + 0.3 } : (W.bodies || []).find(q => near(q.x, q.z));
@@ -114,16 +123,18 @@ export function makePlayer(G) {
       const hit = [...new Set([...cone(13, 0.94), ...cone(4.5, 0.8)])]; hit.forEach(e => { const dd = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); E.damage(e, dd < 8 ? 500 : 60, { shot: true, push: dd < 5 ? 1.5 : 0.7 }); if (dd < 3) G.gore.screen(1); }); if (hit.length) A.play('gore'); P.bloody(); }
     else if (P.weapon === 'spray') { if (!G.inv.has('spray')) { A.play('dry'); return; } G.inv.take('spray', 1); P.cd = 1.2; A.play('spray'); P.emit(7); cone(5.5, 0.72).forEach(e => E.stun(e, 8)); G.toast(`Espray antiosos: ${G.inv.count('spray')} descargas`); if (!G.inv.has('spray')) P.weapon = null; }
     else if (P.weapon === 'bengala') { if (!G.inv.has('bengala')) return; G.inv.take('bengala', 1); P.cd = 0.9; P.swing = 0.8; A.play('lighter'); A.play('spray', { vol: 0.35, p: 1.6 }); P.emit(5); P.throwFlare(cam.position, d.clone().multiplyScalar(13).add(new THREE.Vector3(0, 2.8, 0))); if (!G.inv.has('bengala')) P.weapon = null; }
-    else if (P.weapon === 'piedra') { if (!G.inv.has('piedra')) return; G.inv.take('piedra', 1); P.cd = 0.6; P.swing = 0.8; A.play('swing', { vol: 0.5 }); const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06, 0), W.rockMatI); m.position.copy(cam.position); G.scene.add(m); P.proj.push({ m, v: d.clone().multiplyScalar(15).add(new THREE.Vector3(0, 2.5, 0)) }); if (!G.inv.has('piedra')) P.weapon = null; }
+    else if (P.weapon === 'piedra') { if (!G.inv.has('piedra')) return; G.inv.take('piedra', 1); P.cd = 0.6; P.swing = 0.8; A.play('swing', { vol: 0.5 }); const m = stone(); m.position.copy(cam.position); G.scene.add(m); P.proj.push({ m, v: d.clone().multiplyScalar(15).add(new THREE.Vector3(0, 2.5, 0)) }); if (!G.inv.has('piedra')) P.weapon = null; }
   };
 
+  const loose = [];
+  P.clearLoose = () => { for (const m of loose) m.removeFromParent(); loose.length = 0; };
   const stepSnd = { gravel: 'step', sand: 'stepsand', rock: 'steprock', mud: 'stepmud', metal: 'stepmetal', wood: 'stepwood', water: 'stepwater', bone: 'stepbone' }, SOFT = { gravel: 1, sand: 1, rock: 1 };
   function step(sprint) {
     P.stepN++; const surf = W.surface(P.pos.x, P.pos.z), c = P.crouch; let r = c ? 2.3 : sprint ? 15 : 7; r *= surf === 'water' ? 1.9 : surf === 'bone' ? 1.7 : surf === 'metal' ? 1.6 : surf === 'wood' ? 1.25 : surf === 'rock' ? 1.1 : surf === 'sand' ? 0.85 : 1; if (P.upg.botas) r *= 0.55;
     A.play(c && SOFT[surf] ? 'stepsoft' : stepSnd[surf], { vol: (c ? 0.25 : sprint ? 0.8 : 0.5) * (P.upg.botas ? 0.6 : 1), p: (P.stepN % 2 ? 0.94 : 1.05) * (0.93 + Math.random() * 0.14) * (sprint ? 1.08 : 1) });
-    if (!P.upg.campana) { A.play('bell', { vol: c ? 0.35 : 0.7 }); r = Math.max(r, c ? 6 : sprint ? 17 : 11); }
+    if (!P.upg.campana) { if (sprint || P.stepN % (c ? 4 : 2) === 1) A.play('bell', { vol: c ? .2 : sprint ? .65 : .41 }); r = Math.max(r, c ? 6 : sprint ? 17 : 11); }
     if (!P.upg.mochila && (sprint || (!c && P.stepN % 2 === 0) || (c && P.stepN % 4 === 0))) { A.play('rattle', { vol: sprint ? 0.9 : c ? 0.3 : 0.55 }); r = Math.max(r, sprint ? 16 : c ? 4 : 9); }
-    if (!P.upg.cantimplora && c && P.stepN % 3 === 0) { A.play('drip', { vol: 0.5 }); A.play('clack', { vol: 0.25 }); r = Math.max(r, 4.5); }
+    if (!P.upg.cantimplora && c && P.stepN % 3 === 0) { A.play('clack', { vol: 0.23, p: .68 }); r = Math.max(r, 4.5); }
     G.noise(P.pos, r, true);
   }
 
@@ -139,7 +150,9 @@ export function makePlayer(G) {
       const s = Math.sin(P.yaw), c = Math.cos(P.yaw), tx = (c * fx - s * fz) * sp, tz = (-s * fx - c * fz) * sp;
       P.vel.x = lerp(P.vel.x, tx, Math.min(1, dt * 10)); P.vel.z = lerp(P.vel.z, tz, Math.min(1, dt * 10));
       const ox = P.pos.x, oz = P.pos.z, nx = ox + P.vel.x * dt, nz = oz + P.vel.z * dt;
-      if (!W.blocked(nx, oz)) P.pos.x = nx; else P.vel.x = 0; if (!W.blocked(P.pos.x, nz)) P.pos.z = nz; else P.vel.z = 0;
+      // También cubre partidas antiguas guardadas bajo el techo.
+      if (W.lowPass(ox, oz)) P.crouch = true;
+      if ((P.crouch || !W.lowPass(nx, oz)) && !W.blocked(nx, oz)) P.pos.x = nx; else P.vel.x = 0; if ((P.crouch || !W.lowPass(P.pos.x, nz)) && !W.blocked(P.pos.x, nz)) P.pos.z = nz; else P.vel.z = 0;
       moved = Math.hypot(P.pos.x - ox, P.pos.z - oz);
       P.stamina = clamp(P.stamina + (sprint ? -dt / 6.5 : dt / 9), 0, 1);
       if (P.stamina < 0.25 && !sprint) { P.pantT -= dt; if (P.pantT <= 0) { P.pantT = 1.5; P.emit(4, 'breath'); } }
@@ -156,7 +169,7 @@ export function makePlayer(G) {
     let gl = 1; if (P.glitch > 0) { P.glitch -= dt; gl = P.glitch < P.glitchOff ? 0.02 : (Math.sin(time * 53) * Math.sin(time * 17.7) > -0.1 ? 1 : 0.08); if (P.glitch <= 0 && P.glitchOff) A.play('flick', { vol: 0.4 }); }
     const flick = gl * (P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1);
     { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } hd = Math.max(hd, 0.05);   /* tras un salto de zona la cámara aún está en el sitio viejo y la distancia salía negativa: la luz se quedaba en NaN y la pantalla en negro */ P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
-    spot.intensity = P.flashOn && !G.selfie ? 50 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.022;
+    spot.intensity = P.flashOn && !G.selfie ? 63 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.039;
     const torch = P.torchOn && !P.nv && !G.selfie;
     /* antorcha: la luz sale de la propia llama (tiembla con ella, y por eso bailan las sombras). Si delante hay roca, Dani recoge el brazo lo que haga falta (P.torchK: 1 estirado, 0 recogido)
        para que ni la antorcha ni su luz se metan en la pared; si ni así cabe, la luz se queda junto a los ojos */
@@ -176,7 +189,38 @@ export function makePlayer(G) {
     /* la llama se tumba al andar de lado o al girar */
     { const yr = (P.yaw - yaw0) / Math.max(dt, 1e-3); yaw0 = P.yaw; const lat = P.vel.x * Math.cos(P.yaw) - P.vel.z * Math.sin(P.yaw); P.lean += (clamp(yr * 0.07 - lat * 0.09, -0.45, 0.45) - P.lean) * Math.min(1, dt * 5); }
     // proyectiles
-    for (let i = P.proj.length - 1; i >= 0; i--) { const p = P.proj[i]; p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += dt * 9; const x = p.m.position.x, z = p.m.position.z; if (p.m.position.y <= W.floorY(x, z) + 0.05 || W.dist(x, z) < 0.3 || p.m.position.y > W.ceilY(x, z) || W.blocked(x, z, 0)) { p.m.position.y = Math.max(p.m.position.y, W.terrainY(x, z) + 0.05); if (p.bell) { p.m.rotation.set(0, 0, 0); p.m.position.y = W.floorY(x, z) + 0.02; G.decoys.push({ pos: p.m.position.clone(), t: 0, ring: 9, obj: p.m, tick: 0, snd: 'bell', r: 22, back: 'senuelo' }); } else if (p.flare) { p.flare.fly = false; p.m.rotation.set(0, Math.random() * 6.28, 0); p.m.position.y = W.floorY(x, z) + 0.03; A.play('rockhit', { pos: p.m.position, vol: 0.3 }); G.noise(p.m.position, 7, false); } else { A.play('rockhit', { pos: p.m.position, vol: 1 }); G.noise(p.m.position, 22, false); } P.proj.splice(i, 1); } }
+    // Un choque lateral o con el techo no es un aterrizaje. Subpasos cortos
+    // evitan pasar de lado a lado de una puerta o quedarse suspendido.
+    for (let i = P.proj.length - 1; i >= 0; i--) {
+      const p = P.proj[i], v = p.v, pos = p.m.position;
+      const n = Math.max(1,Math.ceil(v.length()*dt/.085)), sub = dt/n;
+      for(let j=0;j<n;j++){
+        v.y -= 12*sub;
+        const x=pos.x+v.x*sub, z=pos.z+v.z*sub;
+        const collision=W.support ? W.blocked(x,z,.035,pos.y+.005) :
+          W.dist(x,z)<.14 || W.blocked(x,z,.035) || W.floorY(x,z)>pos.y+.08;
+        if(collision) {
+          if (!p.bump) { A.play('rockhit',{pos,vol:.5}); G.noise(pos,12,false); p.bump=true; }
+          v.x*=-.29; v.z*=-.29;
+        } else { pos.x=x; pos.z=z; }
+        pos.y+=v.y*sub; p.m.rotation.x+=sub*9;
+        const top=W.ceilY(pos.x,pos.z)-.07, floor=W.support?.(pos.x,pos.z)??W.floorY(pos.x,pos.z);
+        if(pos.y>top){pos.y=top; v.y=-Math.abs(v.y)*.31; v.x*=.6; v.z*=.6;}
+        if(pos.y>floor+.044) continue;
+        if(p.bell){
+          p.m.rotation.set(0,0,0); pos.y=floor+.006;
+          G.decoys.push({pos:pos.clone(),t:0,ring:9,obj:p.m,tick:0,snd:'bell',r:22,back:'senuelo'});
+        } else if(p.flare){
+          p.flare.fly=false; p.m.rotation.set(0,Math.random()*6.28,0); pos.y=floor+.03;
+          A.play('rockhit',{pos,vol:.3}); G.noise(pos,7,false);
+        } else {
+          pos.y=floor+.036; p.m.rotation.x=0; p.m.rotation.y=i+pos.x;
+          A.play('rockhit',{pos}); G.noise(pos,22,false);
+          loose.push(p.m); if(loose.length>18) loose.shift().removeFromParent();
+        }
+        P.proj.splice(i,1); break;
+      }
+    }
     // bengalas: arden un minuto con luz roja que tiembla; el siseo atrae a lo que esté cerca
     for (let i = P.flares.length - 1; i >= 0; i--) { const f = P.flares[i]; f.t -= dt; const k = Math.min(1, f.t / 6) * (0.78 + 0.22 * Math.sin(time * 37 + i) * Math.sin(time * 23.3) + 0.1 * Math.random()); f.l.position.copy(f.m.position); f.l.position.y += 0.25; f.l.intensity = 34 * k; f.m.children[2].scale.setScalar(0.35 + 0.3 * k);
       if (!f.fly) { f.hiss -= dt; if (f.hiss <= 0) { f.hiss = 3.5; A.play('spray', { pos: f.m.position, vol: 0.25, p: 1.7 }); G.noise(f.m.position, 6, false); } }

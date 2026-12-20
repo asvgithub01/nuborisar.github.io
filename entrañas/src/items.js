@@ -1,3 +1,4 @@
+import { stone, worn } from './field-gear.js';
 import * as THREE from 'three';
 import { GEAR } from './player.js';
 import { itemVisual } from './world.js';
@@ -36,11 +37,24 @@ export const ITEMS = {
   tienda: { n: 'Tienda de campaña', i: '⛺', d: 'Móntala en un lugar tranquilo para descansar y GUARDAR la partida.', act: 'Montar y guardar' },
   despertador: { n: 'Despertador de cuerda', i: '⏰', d: 'Déjalo en el suelo: sonará a los 10 segundos y los atraerá.', act: 'Dar cuerda y dejar' },
   trampa_estacas: { n: 'Trampa de estacas', i: '⚔️', d: 'Mata a lo que la pise. Un solo uso.', act: 'Colocar' },
+  trampa_flash: { n: 'Trampa de destello', i:'📸', d:'Al cruzar el cordel, el vigía queda deslumbrado 4 s. Afecta también a quienes miren el destello de cerca. Funciona a oscuras. Un solo uso.', act:'Colocar' },
   trampa_latas: { n: 'Alarma de latas', i: '🎐', d: 'Cuerda tensa con latas: suena cuando la tocan y atrae a los demás allí.', act: 'Colocar' },
   llave: { n: 'Llave de la casa', i: '🗝️', d: 'La llevaba el guarda forestal.' },
   fusible: { n: 'Fusible principal', i: '🧪', d: 'Del montacargas de la mina.' },
   cizalla: { n: 'Cizalla', i: '✂️', d: 'Corta cadenas.' },
   dinamita: { n: 'Dinamita', i: '🧨', d: 'Cartuchos con mecha. Enciende uno y déjalo: explota a los 6 segundos. Guarda uno si quieres volar el pozo.', act: 'Encender y dejar' },
+};
+const MOON_RECIPES = [
+  { out:'trampa_flash', need:{trampa_latas:1,pilas:1}, alt:' · adaptar alarma' },
+  { out:'trampa_flash', need:{cuerda:1,latas:1,pilas:1} }
+];
+const MOON_HINTS={
+  trampa_latas:'Aquí solo te avisa a ti. Puedes convertirla en una trampa de destello con una pila.',
+  latas:'Con cuerda y una pila puedes montar una trampa de destello.',
+  trampa_dinamita:'Explota al tensar el cordel. Los vigías no oyen la explosión, pero pueden ver los cuerpos.',
+  senuelo:'El tintineo no atrae a los vigías. Si ven volar la campana seguirán su trayectoria.',
+  hacha:'Por la espalda, si aún no te han visto, basta un golpe. También sirve para arrancar tablas. [1]',
+  piedra:'Lánzala dentro del campo de visión del vigía para desviar su mirada. El ruido no sirve. [4]'
 };
 const RECIPES = [
   { out: 'trampa_estacas', need: { estaca: 1, cuerda: 1 } },
@@ -50,13 +64,13 @@ const RECIPES = [
   { out: 'bomba_reloj', need: { dinamita: 1, despertador: 1 } },
 ];
 // ---------- miniaturas de la mochila: la imagen que haya dado el usuario o, si no, una foto del propio modelo 3D (se hace una vez por objeto)
-const THUMB_IMG = { cuerda: 'assets/props/mini_cuerda.png' }, THUMB_3D = ['pilas', 'powerbank', 'venda', 'botiquin', 'cinta', 'tela', 'cuerda', 'estaca', 'latas', 'campana', 'senuelo', 'bomba_reloj', 'bengala', 'balas', 'cartuchos', 'spray', 'despertador', 'llave', 'fusible', 'cizalla', 'dinamita'];
+const THUMB_IMG = { cuerda: 'assets/props/mini_cuerda.png' }, THUMB_3D = ['trampa_flash','pilas', 'powerbank', 'venda', 'botiquin', 'cinta', 'tela', 'cuerda', 'estaca', 'latas', 'campana', 'senuelo', 'bomba_reloj', 'bengala', 'balas', 'cartuchos', 'spray', 'despertador', 'llave', 'fusible', 'cizalla', 'dinamita'];
 const thumbs = {}; let TH = null;
 function thumbObject(id) {
   if (id === 'linterna') return fpsMesh('linterna', true); if (id === 'hacha') return fpsMesh('hacha', true); if (id === 'mechero' && has('vintage_lighter')) return spawn('vintage_lighter'); if (id === 'antorcha') { const g = new THREE.Group(), t = torchMesh(false); t.rotation.z = -0.85; g.add(t); return g; }   // tumbada, para que llene la casilla
   if (id === 'pistola' && hasProp('revolver')) return prop('revolver'); if (id === 'escopeta' && hasProp('escopeta')) return prop('escopeta'); if (id === 'tienda' && hasProp('tienda_naranja')) return prop('tienda_naranja');
-  if (id === 'piedra') return new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 1), new THREE.MeshStandardMaterial({ color: 0x8a847a, roughness: 1, flatShading: true }));
-  if (id === 'trampa_estacas') { const g = new THREE.Group(), w = new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 1 }); for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.55, 6), w); c.position.set((i % 4) * 0.2 - 0.3, 0.27, (i > 3 ? 0.2 : 0) + (i % 2) * 0.05); c.rotation.z = (i % 3 - 1) * 0.18; g.add(c); } return g; }
+  if (id === 'piedra') return stone();
+  if (id === 'trampa_estacas') { const g = new THREE.Group(), w = worn('wood'); for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.55, 6), w); c.position.set((i % 4) * 0.2 - 0.3, 0.27, (i > 3 ? 0.2 : 0) + (i % 2) * 0.05); c.rotation.z = (i % 3 - 1) * 0.18; g.add(c); } return g; }
   return THUMB_3D.includes(id) ? itemVisual(id) : null;
 }
 function thumb(G, id) {
@@ -87,15 +101,15 @@ export function makeInventory(G) {
   let trapN = 0; const UP = new THREE.Vector3(0, 1, 0), TV = new THREE.Vector3();
   inv.STAKES = []; for (let r = 0; r < 3; r++) { const n = r === 1 ? 5 : 6; for (let i = 0; i < n; i++) inv.STAKES.push([(i - (n - 1) / 2) * 0.27, (r - 1) * 0.26]); }
   inv.placeTrap = (type, pos, quiet, a, b, yaw) => {
-    const W = G.world, g = new THREE.Group(), t = { type, pos: pos.clone(), obj: g, cool: 0, inters: [] }, wood = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 });
+    const W = G.world, g = new THREE.Group(), t = { type, pos: pos.clone(), obj: g, cool: 0, inters: [] }, wood = worn('wood');
     const inter = (end) => t.inters.push(W.addInter({ id: 'trap' + (trapN++), kind: 'trap', trap: t, end, pos: new THREE.Vector3(), r: 2.2 }));
     inter(-1);
     if (type === 'estacas') { t.yaw = yaw ?? G.player.yaw; for (const [x, z] of inv.STAKES) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.55, 6), wood); s.position.set(x + (Math.random() - 0.5) * 0.06, 0.22, z + (Math.random() - 0.5) * 0.06); s.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5); s.castShadow = true; g.add(s); } g.rotation.y = t.yaw; g.position.copy(pos); t.inters[0].pos.set(pos.x, pos.y + 0.3, pos.z); }
     else { const yaw = G.player.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), L = 0.9, h = type === 'dinamita' ? 0.3 : 0.5;
       t.a = a || new THREE.Vector3(pos.x - rx * L, 0, pos.z - rz * L); t.b = b || new THREE.Vector3(pos.x + rx * L, 0, pos.z + rz * L); t.h = h;
       t.posts = [0, 1].map(() => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, h, 6), wood); g.add(p); return p; });
-      t.line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 4), new THREE.MeshStandardMaterial({ color: 0xa89060 })); g.add(t.line);
-      t.load = itemVisual(type === 'dinamita' ? 'dinamita' : 'latas'); g.add(t.load); inter(0); inter(1); }
+      t.line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 4), worn('cloth')); g.add(t.line);
+      t.load = itemVisual(type === 'flash' ? 'trampa_flash' : type === 'dinamita' ? 'dinamita' : 'latas'); g.add(t.load); inter(0); inter(1); }
     t.layout = () => { if (!t.a) return; const A = t.a, B = t.b, h = t.h; A.y = W.floorY(A.x, A.z); B.y = W.floorY(B.x, B.z);
       t.posts[0].position.set(A.x, A.y + h / 2, A.z); t.posts[1].position.set(B.x, B.y + h / 2, B.z);
       const mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, my = (A.y + B.y) / 2 + h * 0.8; TV.set(B.x - A.x, B.y - A.y, B.z - A.z); const len = TV.length() || 0.01;
@@ -125,7 +139,7 @@ export function makeInventory(G) {
       case 'dinamita': { const p = placeSpot(); if (!p) return; inv.take(id); const o = itemVisual('dinamita'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 6, ring: 1, obj: o, tick: 0, boom: true }); A.play('lighter'); P.emit(4); G.toast('Mecha encendida: 6 segundos. ¡Corre!'); inv.close(); break; }
       case 'bomba_reloj': { const p = placeSpot(); if (!p) return; inv.take(id); const o = itemVisual('bomba_reloj'); o.position.copy(p); G.scene.add(o); G.decoys.push({ pos: p, t: 8, ring: 5, obj: o, tick: 0, thenBoom: true }); A.play('zip'); P.emit(4); G.toast('Sonará en 8 segundos y explotará 5 después. Aléjate.'); inv.close(); break; }
       case 'senuelo': { inv.take(id); const m = itemVisual('campana'); m.scale.setScalar(1.6); m.position.copy(G.camera.position); G.scene.add(m); P.proj.push({ m, v: P.dir().clone().multiplyScalar(13).add(new THREE.Vector3(0, 3, 0)), bell: true }); A.play('swing', { vol: 0.5 }); inv.close(); break; }
-      case 'trampa_estacas': case 'trampa_latas': case 'trampa_dinamita': G.buildStart(id); inv.close(); break;
+      case 'trampa_flash': case 'trampa_estacas': case 'trampa_latas': case 'trampa_dinamita': G.buildStart(id); inv.close(); break;
     }
     inv.render();
   };
@@ -133,10 +147,16 @@ export function makeInventory(G) {
     const P = G.player; $('grid').innerHTML = '';
     const ids = Object.keys(inv.items); for (let i = 0; i < Math.max(18, ids.length); i++) { const id = ids[i], d = document.createElement('div'); d.className = 'slot' + (id && id === inv.sel ? ' sel' : ''); if (id) { const im = thumb(G, id); d.innerHTML = (im ? `<img src="${im}" alt="">` : ITEMS[id].i) + (inv.items[id] > 1 ? `<em>${inv.items[id]}</em>` : ''); d.title = ITEMS[id].n; d.onclick = () => { inv.sel = id; G.audio.play('ui'); inv.render(); }; }
       $('grid').appendChild(d); }
-    const s = inv.sel && ITEMS[inv.sel];
-    $('det').innerHTML = s ? `<b>${s.n}</b><br>${s.d}<br>` + (inv.sel === 'linterna' ? `<i>Carga: ${P.batt | 0}% · ${P.flashOn ? 'encendida' : 'apagada'} · ${inv.count('pilas')} pilas de repuesto</i><br>` : inv.sel === 'movil' ? `<i>Batería: ${P.phone | 0}%</i><br>` : '') + (s.act ? `<button class="sbtn" id="useb">${s.act}</button>` : '') + (s.act2 ? `<button class="sbtn" id="useb2">${s.act2}</button>` : '') : '<span style="opacity:.5">Selecciona un objeto.</span>'; if (s && s.act) $('useb').onclick = () => inv.use(inv.sel); if (s && s.act2) $('useb2').onclick = () => inv.use(inv.sel + '2');
+    const base=inv.sel && ITEMS[inv.sel];
+    const item=G.moon && MOON_HINTS[inv.sel]?{...base,d:MOON_HINTS[inv.sel]}:base;
+    // En táctil, las acciones son botones, no atajos de teclado.
+    const s = G.touch && item ? { ...item,
+      d: item.d.replace(' o con [R]', '').replace(/ \[4\] para empuñar\.| \[\d\]/g, ''),
+      act: item.act?.replace(/ \[\w\]/g, ''), act2: item.act2?.replace(/ \[\w\]/g, '')
+    } : item;
+    $('det').innerHTML = s ? `<b>${s.n}</b><br>${s.d}<br>` + (inv.sel === 'linterna' ? `<i>Carga: ${P.batt | 0}% · ${P.flashOn ? 'encendida' : 'apagada'} · ${inv.count('pilas')} ${inv.count('pilas') === 1 ? 'pila' : 'pilas'} de repuesto</i><br>` : inv.sel === 'movil' ? `<i>Batería: ${P.phone | 0}%</i><br>` : '') + (s.act ? `<button class="sbtn" id="useb">${s.act}</button>` : '') + (s.act2 ? `<button class="sbtn" id="useb2">${s.act2}</button>` : '') : '<span style="opacity:.5">Selecciona un objeto.</span>'; if (s && s.act) $('useb').onclick = () => inv.use(inv.sel); if (s && s.act2) $('useb2').onclick = () => inv.use(inv.sel + '2');
     $('gear').innerHTML = ''; for (const k in GEAR) { const g = GEAR[k], r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div><b>${g.n}</b><small>${P.upg[k] ? 'Silenciado.' : g.d + (Object.keys(g.need).length ? ' Necesitas: ' + needTxt(g.need) + '.' : '')}</small></div>` + (P.upg[k] ? '<span class="ok">✓ EN SILENCIO</span>' : `<button class="sbtn" ${hasAll(g.need) ? '' : 'disabled'}>${g.fix}</button>`); if (!P.upg[k]) r.querySelector('button').onclick = () => { takeAll(g.need); P.upg[k] = true; G.audio.play(k === 'campana' ? 'bell' : 'tape'); P.emit(k === 'campana' ? 6 : 5); if (k === 'campana') inv.add('campana'); G.toast(`${g.n}: silenciado`); if (Object.values(P.upg).every(Boolean)) G.bark('Ya está. No suena nada. Soy un fantasma.'); inv.render(); }; $('gear').appendChild(r); }
-    $('craft').innerHTML = ''; for (const rc of RECIPES) { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div><b>${ITEMS[rc.out].i} ${ITEMS[rc.out].n}${rc.alt || ''}</b><small>${needTxt(rc.need)}</small></div><button class="sbtn" ${hasAll(rc.need) ? '' : 'disabled'}>Fabricar</button>`; r.querySelector('button').onclick = () => { takeAll(rc.need); inv.add(rc.out); G.audio.play('tape', { vol: 0.6 }); G.player.emit(5); inv.sel = rc.out; inv.render(); }; $('craft').appendChild(r); }
+    $('craft').innerHTML = ''; for (const rc of (G.moon?[...MOON_RECIPES,...RECIPES]:RECIPES)) { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div><b>${ITEMS[rc.out].i} ${ITEMS[rc.out].n}${rc.alt || ''}</b><small>${needTxt(rc.need)}</small></div><button class="sbtn" ${hasAll(rc.need) ? '' : 'disabled'}>Fabricar</button>`; r.querySelector('button').onclick = () => { takeAll(rc.need); inv.add(rc.out); G.audio.play('tape', { vol: 0.6 }); G.player.emit(5); inv.sel = rc.out; inv.render(); }; $('craft').appendChild(r); }
     $('notelist').innerHTML = G.notesRead.length ? '' : '<span style="opacity:.4;font-size:13px">Aún no has encontrado nada.</span>'; for (const n of G.notesRead) { const a = document.createElement('a'); a.textContent = '· ' + getNote(n, G.variant).title; a.onclick = () => { inv.close(true); G.read(n); }; $('notelist').appendChild(a); }
   };
   inv.open = () => { inv.isOpen = true; $('inv').classList.remove('hide'); inv.render(); G.audio.play('zip', { vol: 0.4 }); G.player.emit(3); document.exitPointerLock?.(); };
