@@ -3,7 +3,7 @@ import { A } from './assets.js';
 import { parseMesh, smoothNormals, curlHand } from './dani.js';
 
 // Sheriff Blackwood (modelo del usuario, Meshy): el cuerpo en el suelo («caido», con su revólver) sale de tools/sheriff-muerto.py; el sheriff vivo es el animado de más abajo.
-// «guarda» es el otro modelo del usuario: el agente muerto junto al lago, el del revólver oxidado.
+import { vnoise } from './util.js';
 const geos = {}, mats = {};
 function geo(k) {
   if (geos[k]) return geos[k]; const { pos, uv, idx, n } = parseMesh(A.sheriff[k]), g = new THREE.BufferGeometry();
@@ -112,11 +112,62 @@ export function sheriffActor() {
   X.bone = (name, out, clip, t) => { const h = R.heads[name], b = R.bones.indexOf(name) * 12, D = clip ? an : M, m = clip ? (CL[clip].o + Math.max(0, Math.min(CL[clip].n - 1, Math.round(t * fps)))) * N12 + b : b; return out.set(D[m] * h[0] + D[m + 1] * h[1] + D[m + 2] * h[2] + D[m + 3], D[m + 4] * h[0] + D[m + 5] * h[1] + D[m + 6] * h[2] + D[m + 7], D[m + 8] * h[0] + D[m + 9] * h[1] + D[m + 10] * h[2] + D[m + 11]); };
   return X;
 }
-// de pie en el origen, mirando a +z, 1,8 m de alto
-// el cuerpo en el suelo: ya viene tumbado, con el revólver (pieza aparte, «arma») en la mano derecha
-export function sheriffBody() { const g = new THREE.Group(), m = new THREE.Mesh(geo('caido'), mat('tex')), a = new THREE.Mesh(geo('caidoArma'), new THREE.MeshStandardMaterial({ map: A.sheriff.atex, roughness: 0.45, metalness: 0.6 })); m.castShadow = a.castShadow = true; m.receiveShadow = true; a.name = 'arma'; a.geometry.computeBoundingSphere(); g.add(m, a); g.userData.arma = a; return g; }
-// tendido boca arriba, con la cabeza en el origen y los pies hacia -z (igual que los excursionistas muertos)
-export function guardaBody() {
-  const g = geo('guarda'), m = new THREE.Mesh(g, mat('gtex')), hold = new THREE.Group(), H = g.boundingBox.max.y - g.boundingBox.min.y, s = 1.78 / H;
-  m.scale.setScalar(s); m.rotation.x = -Math.PI / 2; m.position.set(0, -g.boundingBox.min.z * s + 0.01, 0); m.castShadow = true; m.receiveShadow = true; hold.add(m); return hold;
+// El FBX caído es una malla estática. Aplicar una torsión progresiva
+// desde el cuello; conservar la mandíbula y el ala como una sola pieza.
+function fallen(){
+  if(geos.posed)return geos.posed;
+  const g=geo('caido').clone(),p=g.attributes.position;
+  const rgb=[],v=new THREE.Vector3(),axis=new THREE.Vector3(0,0,1);
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i);
+    const {x,y,z}=v;
+    const w=THREE.MathUtils.smoothstep(-z,.548,.68)*(1-THREE.MathUtils.smoothstep(Math.abs(x+.035),.14,.23));
+    v.x+=.035;v.y-=.162;
+    v.applyAxisAngle(axis,-1.11*w);
+    v.x-=.035;v.y+=.162-.009*w;
+    v.x-=Math.max(0,-z-.59)*.32;
+    // El ala de fieltro se pliega hacia la copa bajo el peso de la roca.
+    const felt=THREE.MathUtils.smoothstep(-z,.697,.765);
+    v.x-=felt*.076;
+    v.z-=felt*.059;
+    p.setXYZ(i,v.x,v.y,v.z);
+    const n=vnoise(x*28+z*13,y*37+z*30)*.66+vnoise(x*128+z*170,y*153)*.34;
+    const edge=Math.min(Math.hypot(x/.16,(z+.27)/.19),
+      Math.hypot((x-.29)/.11,(z+.49)/.135),Math.hypot((x+.087)/.16,(z-.23)/.17));
+    const stain=1-THREE.MathUtils.smoothstep(edge+.93*(n-.5),.87,1.39);
+    const shadow=1-.78*THREE.MathUtils.smoothstep(-z,.71,.83);
+    const mud=Math.min(1,.47+1.6*y)*(.59+n*.45)*shadow;
+    rgb.push(mud*(.49-.15*stain),mud*(.44-.425*stain),mud*(.37-.36*stain));
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  g.setAttribute('normal',new THREE.BufferAttribute(smoothNormals(p.array,g.index.array,p.count),3));
+  g.computeBoundingBox();g.computeBoundingSphere();
+  return geos.posed=g;
+}
+export function sheriffBody(){
+  const g=new THREE.Group(),cloth=mat('tex');
+  cloth.vertexColors=true;cloth.normalScale.set(.78,.78);
+  cloth.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 fabric;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n fabric=position;');
+    shader.fragmentShader='varying vec3 fabric;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=max(.58,roughnessFactor);')
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 st=(fabric.xz+fabric.y*vec2(.6,.9))*29.;
+        float stain=smoothstep(.03,.12,vColor.r-vColor.g);
+        // Frentes de absorción, fibras y gotas pequeñas sobre la tela.
+        vec2 cell=floor(st);
+        float scatter=fract(sin(dot(mod(cell,100.),vec2(12.9898,78.233)))*43758.5);
+        float spot=1.-smoothstep(.0,.04,length(fract(st)-.5)-pow(scatter,8.)*.26);
+        float dye=texture2D(map,fract(vMapUv*5.)).r;
+        float bleed=max(stain*(.72+.28*dye),spot*smoothstep(-.56,-.39,fabric.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.0008,.0012)*(.21+dye),bleed*.84);
+      `);
+  };
+  const m=new THREE.Mesh(fallen(),cloth);
+  const a=new THREE.Mesh(geo('caidoArma'),new THREE.MeshStandardMaterial({map:A.sheriff.atex,roughness:.45,metalness:.6}));
+  m.castShadow=a.castShadow=m.receiveShadow=true;
+  a.name='arma';a.geometry.computeBoundingSphere();
+  g.add(m,a);g.userData.arma=a;return g;
 }

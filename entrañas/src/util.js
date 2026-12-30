@@ -2,7 +2,36 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const sat = (v) => clamp(v, 0, 1);
 export const smooth = (a, b, v) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const wait = (ms) => new Promise(r => setTimeout(r, ms));
+// Los diálogos y las esperas usan milisegundos reales (como el MP3), pero
+// descontando el tiempo en pausa. Un solo reloj para las escenas encadenadas.
+const pending = new Set();
+let paused = false;
+function arm(task) {
+  task.start = performance.now();
+  task.id = setTimeout(() => {
+    if (task.repeat) { task.left = task.repeat; arm(task); }
+    else pending.delete(task);
+    task.fn();
+  }, task.left);
+}
+export function later(fn, ms, repeat = false) {
+  const task = { fn, left: ms, repeat: repeat && ms };
+  pending.add(task);
+  if (!paused) arm(task);
+  return () => { clearTimeout(task.id); pending.delete(task); };
+}
+export function pauseTimers(on) {
+  if (paused === on) return;
+  paused = on;
+  for (const task of pending) {
+    if (!on) arm(task);
+    else {
+      clearTimeout(task.id);
+      task.left = Math.max(0, task.left - (performance.now() - task.start));
+    }
+  }
+}
+export const wait = ms => new Promise(resolve => later(resolve, ms));
 
 export function mulberry(seed) {
   let a = seed >>> 0;

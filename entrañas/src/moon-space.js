@@ -1,11 +1,13 @@
 // Capítulo 2. Plano local: el eje longitudinal es -Z. Las cajas de
 // arquitectura son comunes al movimiento, los disparos y la vista de los vigías.
 export function makeSpace() {
-  const walls = [];
-  const W = {walls, deepReady:true, inter:[], zones:[], doors:[], lamps:[], sources:[],
+  const walls = [],crossing={d:47.5,half:1.04};
+  const deck=(x,z)=>Math.abs(x)<3.64&&Math.abs(z+crossing.d)<.97;
+  const W = {walls,crossing, deepReady:true, inter:[], zones:[], doors:[], lamps:[], sources:[],
     bodies:[], tv:{on:false}, secret:{open:false}, N:{A:{x:-3,z:-.5}},
-    floorY:()=>0, terrainY:()=>0, ceilY:()=>14, inHouse:()=>false, inWater:()=>false, lowPass:()=>false,
-    surface:(x,z)=>z < -32 && z > -58 && x < -5 ? 'water' : 'rock',
+    floorY:(x,z)=>deck(x,z)?.048:0, terrainY:()=>0, ceilY:()=>14, inHouse:()=>false, inWater:()=>false, lowPass:()=>false,
+    surface:(x,z)=>deck(x,z)?'wood':
+      (z < -33.5 && z > -58.5 && Math.abs(x+10.4)<3 || z < -37 && z > -53 && Math.abs(x)<3) ? 'water' : 'rock',
     addInter(it){it.on=true;W.inter.push(it);return it;},
     solid(x,d,width,depth,h=12){
       const b = {x0:x-width/2,x1:x+width/2,z0:-d-depth/2,z1:-d+depth/2,h,on:true};
@@ -16,7 +18,7 @@ export function makeSpace() {
       return walls.some(b=>b.on && y<b.h && x>b.x0-r && x<b.x1+r && z>b.z0-r && z<b.z1+r);
     },
     support(x,z){
-      let floor=0;
+      let floor=W.floorY(x,z);
       for(const b of walls)if(b.on && x>b.x0 && x<b.x1 && z>b.z0 && z<b.z1)floor=Math.max(floor,b.h);
       return floor;
     },

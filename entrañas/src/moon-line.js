@@ -18,7 +18,8 @@ export function circuits(W){
     mask=flags.blackout||0;
     for(const [index,c] of lamps.entries()){
       const off=!!(mask & (1<<index));
-      c.level=dt?THREE.MathUtils.damp(c.level??1,off?0:1,12,dt):off?0:1;
+      const level=off?0:index===1?1-.97*(W.gaze?.dim||0):1;
+      c.level=dt?THREE.MathUtils.damp(c.level??1,level,12,dt):level;
       c.material.color.copy(black).lerp(lit,c.level);
       for(const [l,p] of c.lights)l.intensity=p*(.025+c.level*.975);
       for(const [s,p] of c.sprites)s.material.opacity=p*c.level;
@@ -37,7 +38,7 @@ export function circuits(W){
   };
 }
 
-export function evidence(W,{block,mesh,add,root,iron,timber,black,silver,interact,textSign}){
+export function evidence(W,{block,mesh,add,root,iron,timber,black,silver,interact,textSign,put}){
   const R=mulberry(92052),pi=Math.PI;
   const tag=(str,x,y,d,w,h)=>textSign(str,x,y,d,w,h,true,R);
   const brass=new THREE.MeshStandardMaterial({color:0xb08959,roughness:.43,metalness:.4});
@@ -80,9 +81,9 @@ export function evidence(W,{block,mesh,add,root,iron,timber,black,silver,interac
     it.sector=index;W.breakers.push({handle,index,it});
   }
   // Banco ante la primera tapia. No afecta al paso lateral del tutorial.
-  block(timber,-1.67,.773,4.92,1.53,.125,.68);
+  put('mesa',-1.67,0,4.92,[1.87,1.9,1.59]);
   W.solid(-1.67,4.92,1.53,.68,.84);
-  for(const x of [-2.26,-1.08])block(iron,x,.371,4.92,.1,.74,.56);
+  block(timber,-1.67,.763,4.608,1.19,.15,.062);
   tag('H. WELLS  /  1950',-1.67,.78,4.57,1.06,.118);
   const axe=interact('luna_hacha',-1.67,.99,4.86,'Coger el hacha de Harlan',2.36);
   const hook=new THREE.Group();hook.position.set(-1.67,.853,-4.88);hook.rotation.y=1.19;root.add(hook);dot(hook,.13);hook.scale.setScalar(1.33);
@@ -93,12 +94,9 @@ export function evidence(W,{block,mesh,add,root,iron,timber,black,silver,interac
   paper('luna_cordel','Leer los apuntes de Harlan',.64,1.18,14.34);
   // Los seis cuencos cosidos del relato de Ruth, frente al segundo lavadero.
   // El alambre continúa por ambos lados de la grieta de la primera pieza.
-  const clay=new THREE.MeshStandardMaterial({color:0xb98460,roughness:.88,side:THREE.DoubleSide});
-  const bowl=[[.001,0],[.086,0],[.128,.059],[.147,.12],[.133,.128],[.094,.06],[.001,.035]];
-  const profile=bowl.map(v=>new THREE.Vector2(...v));
   for(let i=0;i<6;i++){
     const u=-11.47+i*.566,z=38+.044*Math.sin(i*2),y=1.301;
-    add(new THREE.LatheGeometry(profile,20),clay,u,y,z);
+    put('cuenco',u,y,z,2.23,i*.8);
     add(new THREE.TorusGeometry(.144,.009,6,20),brass,u,y+.121,z,pi/2);
     if(i===2){
       block(black,u,y+.069,z-.118,.008,.127,.013,.42,0,.06);

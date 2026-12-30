@@ -126,7 +126,7 @@ export function buildHouse(W) {
   // escopeta del dormitorio, apoyada junto a la cama, y sus cinco cartuchos
   addPickup(W, 'p_escopeta', 'escopeta', 1, X(8.35), Z(7.5), { y: Y }); addPickup(W, 'p_cartuchos', 'cartuchos', 5, X(8.75), Z(7.2), { y: Y });
   // --- cocina
-  const ty = top(P('WoodenTable_01', 10.4, 2.5, 0)); P('painted_wooden_chair_01', 10.4, 1.4, 0); P('painted_wooden_chair_01', 10.4, 3.6, Math.PI); P('painted_wooden_chair_01', 11.9, 2.6, -1.9, { rz: 0, col: false }); P('electric_stove', 13.3, 0.55, 0); P('Barrel_01', 7.6, 0.6, 0, { s: 0.8 });
+  const ty = top(P('WoodenTable_01', 10.4, 2.5, 0)); P('painted_wooden_chair_01', 10.4, 1.4, 0); P('painted_wooden_chair_01', 10.4, 3.6, Math.PI); P('painted_wooden_chair_01', 11.9, 2.6, -1.9, { rz: 0, col: false }); P('electric_stove', 13.3, 0.55, 0);
   W.addLamp(X(10.55), Z(2.2), ty, 'l_kitchen', false, 12);
   addNote(W, 'n_martha', 'martha', X(10.2), Z(2.4), { y: ty }); addPickup(W, 'p_k_pilas', 'pilas', 2, X(10.8), Z(2.7), { y: ty }); addPickup(W, 'p_k_cinta', 'cinta', 1, X(9.9), Z(2.75), { y: ty }); addPickup(W, 'p_k_latas', 'latas', 1, X(13.0), Z(1.6), { y: Y });
   // --- dormitorio

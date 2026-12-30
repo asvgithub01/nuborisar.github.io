@@ -1,11 +1,10 @@
-// Conjunto secundario: todo el mobiliario reutiliza la biblioteca cargada
-// por la mina. Las ruinas de piedra se complementan con restos humanos de 1950.
+// Enseres del pueblo y restos de los exploradores de 1950.
 import * as THREE from 'three';
 import { spawn, has, canvasTex, mat, glowTex } from './assets.js';
 import { mulberry } from './util.js';
 
 export function detailMoon(W,tools){
-  const {mesh,block,add,root,iron,timber,slate,calcite,silver}=tools;
+  const {mesh,block,add,root,iron,timber,slate,calcite,silver,put,lamp}=tools;
   const rng=mulberry(195204), V=THREE.Vector3, pi=Math.PI;
   const shade=new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,opacity:.81,color:0x010407,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const ground=(x,d,w,b,y=.028)=>add(new THREE.PlaneGeometry(w,b),shade,x,y,d,-pi/2);
@@ -22,22 +21,24 @@ export function detailMoon(W,tools){
   }
   for(const [name,x,d,w,y,a] of [
     ['vintage_suitcase',-2.8,5.1,.71,0,.2],['wooden_bucket_01',-6.1,14.01,.57],
-    ['wooden_crate_02',-4.8,14,.86],['rubber_boots',-4.47,13.2,.39,0,1.3],
-    ['vintage_oil_lamp',-4.8,14,.35,.86],
-    ['wooden_bucket_01',-7.9,37.42,.5],['Barrel_01',-11.94,37,1.09],['wooden_bucket_01',-13.2,46,.45],
-    ['wooden_crate_01',-11.7,51.25,.78],['Barrel_01',-12.5,55.02,1.01],
+    ['wooden_crate_02',-4.8,14,.86],
+    ['wooden_bucket_01',-7.9,37.42,.5],['wooden_bucket_01',-13.2,46,.45],
+    ['wooden_crate_01',-11.7,51.25,.78],
     ['vintage_suitcase',10.35,33.52,1,0,-.55],['wooden_bucket_01',11.92,33.73,.63],
-    ['painted_wooden_chair_01',10.4,48,.94,0,.91],['old_military_crate',12.46,49.8,.85],
+    ['old_military_crate',12.46,49.8,.85],
     ['vintage_video_camera',-.94,59.94,.39,1,.41],['old_gas_mask',.86,59.66,.25,1,-1.15],
-    ['portable_generator',3.3,64,1.21,0,.04],['metal_jerrycan',4.4,63.73,.72,0,.25],
+    ['portable_generator',3.3,64,1.21,0,.04],
     ['metal_tool_chest',-3.85,63.55,1.32],['cardboard_box_01',-5.01,63.44,.69],
     ['old_military_crate',-11.4,76,.72],['old_military_crate',11.65,83,.92],
-    ['power_box_01',-3.36,94.37,1.59],['metal_jerrycan',3.61,93.65,.88,0,-.29],
+    ['power_box_01',-3.36,94.37,1.59],
     ['wooden_ladder',-6.62,96.24,3.8,0,.07]
   ]){
     relic(name,x,d,w,y,a);
     if(w>.65 && !y && !W.blocked(x,-d,.05))W.solid(x,d,w*.63,w*.57,w*.84);
   }
+  put('taburete',10.47,0,48.01,1.97,.91);
+  W.solid(10.47,48.01,.42,.42,.49);
+  lamp(-4.8,.86,14,true);
   // Piedras de coronación y escombros en la base de las tapias.
   for(const b of W.walls){
     const w=b.x1-b.x0,h=b.z1-b.z0;
@@ -60,29 +61,9 @@ export function detailMoon(W,tools){
         p.setXYZ(j,.93*a*(.88+.12*Math.cos(b*7+c)),b*size,c*1.72);
       }
       shape.computeVertexNormals();
-      add(shape,slate,side*(edge+.68),.98,d,.25*rng(),.13,.14);
+      const tilt=.25*rng();
+      if(edge!==16)add(shape,slate,side*(edge+.68),.98,d,tilt,.13,.14);
     }
-  }
-  // Puentes colgantes fuera del plano de juego, hogar sobre hogar en altura.
-  for(const [d,span,y] of [[17,8,6.45],[39,16,7.1],[55,16,6.25],[79,13,7.3]]){
-    const curve=x=>y+1.9*(x/span)**2;
-    for(let i=0;i<2*span;i++){
-      const x=-span+i+.5;
-      block(timber,x,curve(x),d,.98,.15,1.61,0,0,3.8*x/span**2);
-      if(i%2===0)block(timber,x,curve(x)+.55,d-.74,.12,1.2,.125);
-      for(const k of [.31,1.05])block(iron,x,curve(x)+k,d-.74,1.1,.045,.045,0,0,3.8*x/span**2);
-      if(i%4===0){
-        const len=.9+rng()*2;
-        block(iron,x,curve(x)-len/2,d,.032,len,.032);
-        add(new THREE.TorusGeometry(.164,.019,6,16),calcite,x,curve(x)-len,d);
-      }
-    }
-  }
-  // Línea de calcita y círculos grabados: sendero discreto hacia el patio.
-  for(let i=0;i<8;i++){
-    const d=[4,12,21,29,33,57,68,91][i],x=[0,3,-2,0,0,0,0,0][i];
-    for(const r of [.49,.58])add(new THREE.TorusGeometry(r,.012,4,36),calcite,x,.015,d,pi/2);
-    for(let j=0;j<3;j++)block(calcite,x+(j-1)*.125,.015,d,.044,.014,.39-.09*Math.abs(j-1));
   }
   // Lamas: la rueda abre y cierra franjas de luz. Sólo la franja iluminada
   // permite distinguir a Dani a distancia, nunca a través de un obstáculo.
@@ -94,18 +75,18 @@ export function detailMoon(W,tools){
     for(const [x,a] of [[0,0],[.22,.93],[.74,.39],[1,0]])g.addColorStop(x,'rgba(255,255,255,'+a+')');
     c.fillStyle=g;c.fillRect(0,0,192,256);
   });
-  const beamMat=new THREE.MeshBasicMaterial({map:beamMap,side:THREE.DoubleSide,transparent:true,opacity:.096,blending:THREE.AdditiveBlending,depthWrite:false});
+  const beamMat=new THREE.MeshBasicMaterial({map:beamMap,side:THREE.DoubleSide,transparent:true,opacity:.041,blending:THREE.AdditiveBlending,depthWrite:false});
   for(const [x,d,w] of [[-1.6,8,4],[4.5,16,3],[-1.42,35,6],[1.6,42,5],[-8,45,7],[-2,55,6],[9,72,6],[-8,84,5],[2,93,5]]) {
     const circuit=W.powerAt(d);
     if(!circuit.beam){circuit.beam=beamMat.clone();W.glow(d,{material:circuit.beam});}
-    for(let i=0;i<4;i++){
+    for(let i=0;i<2;i++){
       const plane=new THREE.PlaneGeometry(w,17),p=plane.attributes.position;
       for(let j=0;j<4;j++)p.setX(j,p.getX(j)*(p.getY(j)>0?.34:.95));
       add(plane,circuit.beam,x+rng()*2,6.85,d+i*.32,0,-.03+i*.42,.29);
     }
   }
   const moving=new THREE.Group();root.add(moving);
-  const slit=new THREE.MeshBasicMaterial({color:0x90dfff,map:beamMap,transparent:true,opacity:.56,blending:THREE.AdditiveBlending,depthWrite:false});
+  const slit=new THREE.MeshBasicMaterial({color:0x90dfff,map:beamMap,transparent:true,opacity:.36,blending:THREE.AdditiveBlending,depthWrite:false});
   for(const i of [-1,0,1]){
     const b=mesh(new THREE.PlaneGeometry(2.42,21),slit,i*2.7,.044,0,moving);
     b.rotation.x=-pi/2;

@@ -149,8 +149,8 @@ export function makeInventory(G) {
       $('grid').appendChild(d); }
     const base=inv.sel && ITEMS[inv.sel];
     const item=G.moon && MOON_HINTS[inv.sel]?{...base,d:MOON_HINTS[inv.sel]}:base;
-    // En táctil, las acciones son botones, no atajos de teclado.
-    const s = G.touch && item ? { ...item,
+    // En táctil y con mando no mostramos atajos de teclado.
+    const s = (G.pad.active || G.touch) && item ? { ...item,
       d: item.d.replace(' o con [R]', '').replace(/ \[4\] para empuñar\.| \[\d\]/g, ''),
       act: item.act?.replace(/ \[\w\]/g, ''), act2: item.act2?.replace(/ \[\w\]/g, '')
     } : item;

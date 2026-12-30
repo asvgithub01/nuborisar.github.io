@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeHand, POSES, fpsMesh, flareMesh, setGlow, glowOn } from './hands.js';
 import { spawn, glowTex } from './assets.js';
 import { itemVisual } from './world.js';
-import { clamp, lerp } from './util.js';
+import { clamp, lerp, later } from './util.js';
 import { prop, hasProp } from './props.js';
 import { torchMesh, torchUpdate, torchFlick } from './antorcha.js';
 
@@ -101,7 +101,7 @@ export function makePlayer(G) {
   };
   P.reload = () => { if (!G.inv.has('pilas')) return G.toast('No te quedan pilas'); if (P.batt > 95) return G.toast('La linterna está cargada'); G.inv.take('pilas'); P.batt = 100; A.play('flick'); A.play('clack', { vol: 0.4 }); P.emit(3); G.toast('Pilas cambiadas · linterna al 100%'); };
   P.equip = (w) => { if (G.twist?.locked) return; if (w && !G.inv.has(w === 'pistola' ? 'pistola' : w)) return; P.weapon = P.weapon === w ? null : w; A.play('zip', { vol: 0.3 }); };
-  P.hurt = (d) => { if (!P.alive) return; if (G.test) { P.dmgFx = 0.6; P.shake = 0.3; A.play('hurt'); return; } P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
+  P.hurt = (d) => { if (!P.alive) return; if (G.test && !G.moon?.liveDamage) { P.dmgFx = 0.6; P.shake = 0.3; A.play('hurt'); return; } P.health -= d; P.dmgFx = 1; P.shake = 0.5; A.play('hurt'); if (P.health <= 0) { P.alive = false; G.die(); } };
 
   // el hacha se va manchando de sangre con los golpes
   P.bloody = () => { const k = G.flags.gore || 0; held.hacha.traverse(m => { if (m.isMesh && m.material.color) m.material.color.setRGB(1, 1 - 0.62 * k, 1 - 0.68 * k); }); };
@@ -111,15 +111,21 @@ export function makePlayer(G) {
     if (P.cd > 0 || P.frozen || !P.weapon) return;
     if (P.weapon==='hacha' && P.target?.id==='luna_tablas' && P.target.on) return G.moon.interact(P.target);
     const E = G.enemies, d = P.dir();
-    const cone = (range, cos) => E.list.filter(e => e.state !== 'dead' && (!E.canHit || E.canHit(e,d,range)) && (tmp.copy(e.pos).sub(P.pos).setY(0), tmp.length() < range && (tmp.length() < 0.9 || tmp.normalize().dot(new THREE.Vector3(d.x, 0, d.z).normalize()) > cos)));
-    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); setTimeout(() => { if (G.twist?.locked || G.state !== "play" || G.enemies !== E) return; const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55, { by: 'hacha' })); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }
+    const cone = (range, cos) => E.list.filter(e => {
+      if (e.state === 'dead') return false;
+      if (e.stalk) return E.aim(e,d,range,cos);
+      if (E.canHit && !E.canHit(e,d,range)) return false;
+      tmp.copy(e.pos).sub(P.pos).setY(0);
+      return tmp.length() < range && (tmp.length() < .9 || tmp.normalize().dot(new THREE.Vector3(d.x,0,d.z).normalize()) > cos);
+    });
+    if (P.weapon === 'hacha') { P.cd = 0.75; P.swing = 1; A.play('swing'); later(() => { if (G.twist?.locked || G.state !== "play" || G.enemies !== E) return; const hit = cone(2.3, 0.55); if (hit.length) { A.play('hit'); A.play('gore'); P.emit(9); hit.forEach(e => E.damage(e, 55, { by: 'hacha' })); P.shake = 0.55; P.swing = Math.min(P.swing, 0.45); G.gore.screen(hit.some(e => e.state === 'dead') ? 1 : 0.4); P.bloody(); }
         else { // cuerpos: enemigos muertos, excursionistas tendidos y colgados; se les puede seguir dando (salpica, suena y los colgados se balancean)
           const f2 = new THREE.Vector3(d.x, 0, d.z).normalize(), near = (x, z) => { const dx = x - P.pos.x, dz = z - P.pos.z, l = Math.hypot(dx, dz); return l < 2.1 && (l < 0.9 || (dx * f2.x + dz * f2.z) / l > 0.55); };
           const body = E.list.find(e => e.state === 'dead' && near(e.pos.x, e.pos.z)), b = body ? { x: body.pos.x, z: body.pos.z, y: body.pos.y + 0.3 } : (W.bodies || []).find(q => near(q.x, q.z));
           if (b) { A.play('hit', { vol: 0.8 }); A.play('gore'); const l = Math.hypot(b.x - P.pos.x, b.z - P.pos.z) || 1; G.gore.burst(tmp.set(b.x, b.y, b.z), (b.x - P.pos.x) / l, (b.z - P.pos.z) / l, 9, 2.2); G.flags.gore = Math.min(1, (G.flags.gore || 0) + 0.03); P.bloody(); P.shake = 0.35; P.swing = Math.min(P.swing, 0.45); P.emit(6); if (b.u) { b.u.kick = Math.min(1.3, (b.u.kick || 0) + 1); G.scare(1, 'golpe'); } else G.scare(0.7); if (body) { body.C.g.rotation.y += (Math.random() - 0.5) * 0.25; body.pos.x += (b.x - P.pos.x) / l * 0.06; body.pos.z += (b.z - P.pos.z) / l * 0.06; } }
           else P.emit(4); } }, 180); }
-    else if (P.weapon === 'pistola') { if (!G.inv.has('balas')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('balas', 1); P.cd = 0.7; P.swing = 0.6; A.play('gun'); P.shake = 0.35; G.flash(); P.emit(95); const hit = cone(45, 0.992).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0] || cone(4, 0.9)[0]; if (hit) E.damage(hit, 500); }
-    else if (P.weapon === 'escopeta') { if (!G.inv.has('cartuchos')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('cartuchos', 1); P.cd = 1.3; P.swing = 1; A.play('shotgun'); setTimeout(() => A.play('pump'), 560); P.shake = 0.75; G.flash(); P.emit(120);
+    else if (P.weapon === 'pistola') { if (!G.inv.has('balas')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('balas', 1); P.cd = 0.7; P.swing = 0.6; A.play('gun'); P.shake = 0.35; G.flash(); P.emit(95); const hit = cone(45, 0.992).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0] || cone(4, 0.9)[0]; if (hit) E.damage(hit, 500, { pistol: true }); }
+    else if (P.weapon === 'escopeta') { if (!G.inv.has('cartuchos')) { A.play('dry'); P.cd = 0.4; return; } G.inv.take('cartuchos', 1); P.cd = 1.3; P.swing = 1; A.play('shotgun'); later(() => A.play('pump'), 560); P.shake = 0.75; G.flash(); P.emit(120);
       const hit = [...new Set([...cone(13, 0.94), ...cone(4.5, 0.8)])]; hit.forEach(e => { const dd = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); E.damage(e, dd < 8 ? 500 : 60, { shot: true, push: dd < 5 ? 1.5 : 0.7 }); if (dd < 3) G.gore.screen(1); }); if (hit.length) A.play('gore'); P.bloody(); }
     else if (P.weapon === 'spray') { if (!G.inv.has('spray')) { A.play('dry'); return; } G.inv.take('spray', 1); P.cd = 1.2; A.play('spray'); P.emit(7); cone(5.5, 0.72).forEach(e => E.stun(e, 8)); G.toast(`Espray antiosos: ${G.inv.count('spray')} descargas`); if (!G.inv.has('spray')) P.weapon = null; }
     else if (P.weapon === 'bengala') { if (!G.inv.has('bengala')) return; G.inv.take('bengala', 1); P.cd = 0.9; P.swing = 0.8; A.play('lighter'); A.play('spray', { vol: 0.35, p: 1.6 }); P.emit(5); P.throwFlare(cam.position, d.clone().multiplyScalar(13).add(new THREE.Vector3(0, 2.8, 0))); if (!G.inv.has('bengala')) P.weapon = null; }
@@ -142,24 +148,28 @@ export function makePlayer(G) {
     P.cd -= dt; P.helmCd -= dt; P.noise = Math.max(0, P.noise - dt * 14); P.dmgFx = Math.max(0, P.dmgFx - dt * 0.8); P.shake = Math.max(0, P.shake - dt * 1.5); P.swing = Math.max(0, P.swing - dt * 3.2);
     let sprint = false, moved = 0;
     if (!P.frozen && P.alive) {
-      const dyaw = -inp.mx * 0.0021 + (inp.keys.ArrowLeft ? 1.8 * dt : 0) - (inp.keys.ArrowRight ? 1.8 * dt : 0); P.yaw += dyaw; P.pitch = clamp(P.pitch - inp.my * 0.0021 + (inp.keys.ArrowUp ? dt : 0) - (inp.keys.ArrowDown ? dt : 0), -1.45, 1.45);
+      const dyaw = -G.pad.yaw * dt - inp.mx * 0.0021 + (inp.keys.ArrowLeft ? 1.8 * dt : 0) - (inp.keys.ArrowRight ? 1.8 * dt : 0); P.yaw += dyaw; P.pitch = clamp(P.pitch - G.pad.pitch * dt - inp.my * 0.0021 + (inp.keys.ArrowUp ? dt : 0) - (inp.keys.ArrowDown ? dt : 0), -1.45, 1.45);
       if (!P.upg.casco && Math.abs(dyaw) / dt > 3.6 && P.helmCd <= 0) { P.helmCd = 0.55; P.emit(7.5, 'clack', 0.8); }
-      const k = inp.keys; let fx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + (inp.jx || 0), fz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) + (inp.jz || 0); const l = Math.hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; }
-      sprint = (k.ShiftLeft || k.ShiftRight) && fz > 0 && !P.crouch && P.stamina > 0.04; const nUp = Object.values(P.upg).filter(Boolean).length, wet = W.inWater(P.pos.x, P.pos.z);
+      const k = inp.keys; let fx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + (inp.jx || 0) + G.pad.x, fz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) + (inp.jz || 0) + G.pad.z; const l = Math.hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; }
+      sprint = (G.pad.run || k.ShiftLeft || k.ShiftRight) && fz > 0 && !P.crouch && P.stamina > 0.04; const nUp = Object.values(P.upg).filter(Boolean).length, wet = W.inWater(P.pos.x, P.pos.z);
       let sp = P.crouch ? 1.2 + nUp * 0.16 : sprint ? 5.3 : 2.7; if (wet) sp *= 0.62;
       const s = Math.sin(P.yaw), c = Math.cos(P.yaw), tx = (c * fx - s * fz) * sp, tz = (-s * fx - c * fz) * sp;
       P.vel.x = lerp(P.vel.x, tx, Math.min(1, dt * 10)); P.vel.z = lerp(P.vel.z, tz, Math.min(1, dt * 10));
       const ox = P.pos.x, oz = P.pos.z, nx = ox + P.vel.x * dt, nz = oz + P.vel.z * dt;
       // También cubre partidas antiguas guardadas bajo el techo.
       if (W.lowPass(ox, oz)) P.crouch = true;
-      if ((P.crouch || !W.lowPass(nx, oz)) && !W.blocked(nx, oz)) P.pos.x = nx; else P.vel.x = 0; if ((P.crouch || !W.lowPass(P.pos.x, nz)) && !W.blocked(P.pos.x, nz)) P.pos.z = nz; else P.vel.z = 0;
+      if ((P.crouch || !W.lowPass(nx, oz)) && !W.blocked(nx, oz) && (nx===ox || !G.enemies.blocksHead?.(nx,oz))) P.pos.x = nx; else P.vel.x = 0;
+      if ((P.crouch || !W.lowPass(P.pos.x, nz)) && !W.blocked(P.pos.x, nz) && (nz===oz || !G.enemies.blocksHead?.(P.pos.x,nz))) P.pos.z = nz; else P.vel.z = 0;
       moved = Math.hypot(P.pos.x - ox, P.pos.z - oz);
       P.stamina = clamp(P.stamina + (sprint ? -dt / 6.5 : dt / 9), 0, 1);
       if (P.stamina < 0.25 && !sprint) { P.pantT -= dt; if (P.pantT <= 0) { P.pantT = 1.5; P.emit(4, 'breath'); } }
       if (moved > 0.0005) { P.stepAcc += moved; P.bob += moved * (P.crouch ? 5 : 3.6); if (P.stepAcc > (P.crouch ? 0.62 : sprint ? 1.2 : 0.85)) { P.stepAcc = 0; step(sprint); } }
       if (sprint && P.lighterOn && Math.random() < dt * 2) { P.lighterOn = false; G.toast('La carrera ha apagado el mechero'); }
     }
-    P.pos.y = lerp(P.pos.y, W.floorY(P.pos.x, P.pos.z), Math.min(1, dt * 12));
+    if(W.lift?.rise>0){
+      P.pos.y=W.lift.base+W.lift.rise;
+      P.headTop=P.pos.y+P.eyeCur;
+    }else P.pos.y = lerp(P.pos.y, W.floorY(P.pos.x, P.pos.z), Math.min(1, dt * 12));
     P.eyeCur = lerp(P.eyeCur, P.crouch ? 0.95 : 1.65, Math.min(1, dt * 9));
     // batería y luces
     if (P.flashOn) { P.batt -= G.test ? 0 : dt * 100 / 260; if (P.batt <= 0) { P.batt = 0; P.flashOn = false; A.play('dry'); G.toast('Se han agotado las pilas'); G.bark('No, no, no… ahora no.'); } }
@@ -168,8 +178,15 @@ export function makePlayer(G) {
     if (P.flashOn) { P.glitchIn -= dt * (G.audio.tension >= 1 ? 2.2 : 1); if (P.glitchIn <= 0) { P.glitchIn = 22 + Math.random() * 45; P.glitch = 0.5 + Math.random() * 1.3; P.glitchOff = Math.random() < 0.35 ? 0.5 + Math.random() * 0.7 : 0; A.play('flick', { vol: 0.5 }); } }
     let gl = 1; if (P.glitch > 0) { P.glitch -= dt; gl = P.glitch < P.glitchOff ? 0.02 : (Math.sin(time * 53) * Math.sin(time * 17.7) > -0.1 ? 1 : 0.08); if (P.glitch <= 0 && P.glitchOff) A.play('flick', { vol: 0.4 }); }
     const flick = gl * (P.batt < 14 ? (Math.sin(time * 37) * Math.sin(time * 11.3) > -0.25 ? 1 : 0.15) : 1);
-    { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) { const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } hd = Math.max(hd, 0.05);   /* tras un salto de zona la cámara aún está en el sitio viejo y la distancia salía negativa: la luz se quedaba en NaN y la pantalla en negro */ P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
+    let faceD2=4;
+    { const d = P.dir(); let hd = 5.5; for (let s = 0.5; s < 5.5; s += 0.35) { const x = P.pos.x + d.x * s, z = P.pos.z + d.z * s; if (W.dist(x, z) < 0.25 || W.blocked(x, z, 0)) { hd = s; break; } } if (d.y < -0.08) hd = Math.min(hd, (cam.position.y - P.pos.y) / -d.y); else if (d.y > 0.35) hd = Math.min(hd, 1.6 / d.y); for (const e of G.enemies.list) {
+      if(e.C?.faceDistanceSq<faceD2 && e.pos.distanceToSquared(cam.position)<16) faceD2=e.C.faceDistanceSq;
+      const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, dd = Math.hypot(dx, dz); if (dd < hd && (dx * d.x + dz * d.z) / (dd || 1) > 0.8) hd = dd; } hd = Math.max(hd, 0.05);   /* tras un salto de zona la cámara aún está en el sitio viejo y la distancia salía negativa: la luz se quedaba en NaN y la pantalla en negro */ P.adapt = lerp(P.adapt ?? 1, clamp(Math.pow(hd / 4.2, 1.7), 0.05, 1), Math.min(1, dt * (hd / 4.2 < (P.adapt ?? 1) ? 7 : 2.2))); }
     spot.intensity = P.flashOn && !G.selfie ? 63 * P.adapt * flick * (0.55 + 0.45 * Math.min(1, P.batt / 30)) : 0; spill.intensity = spot.intensity * 0.039;
+    // A quemarropa el rebote de la linterna quedaría detrás de la cara.
+    // Recoger el foco auxiliar existente sin encender luz en la oscuridad.
+    const close=1-THREE.MathUtils.smoothstep(faceD2,1,4);
+    spill.position.z=-1.2+1.23*close;
     const torch = P.torchOn && !P.nv && !G.selfie;
     /* antorcha: la luz sale de la propia llama (tiembla con ella, y por eso bailan las sombras). Si delante hay roca, Dani recoge el brazo lo que haga falta (P.torchK: 1 estirado, 0 recogido)
        para que ni la antorcha ni su luz se metan en la pared; si ni así cabe, la luz se queda junto a los ojos */
@@ -179,7 +196,7 @@ export function makePlayer(G) {
       { tw.copy(tl).applyMatrix4(cam.matrixWorld); const near = Math.min(W.inHouse(tw.x, tw.z) ? 9 : W.dist(tw.x, tw.z), 4.2 * Math.pow(P.adapt ?? 1, 1 / 1.7) + 0.3), a = clamp(near / 1.5, 0.3, 1); P.torchA += (a - P.torchA) * Math.min(1, dt * (a < P.torchA ? 6 : 2)); }
       pt.position.set(tl.x + 0.012 * Math.sin(time * 9.1) * Math.sin(time * 5.3), tl.y + 0.014 * Math.sin(time * 12.7 + 1) * Math.sin(time * 4.1), tl.z + 0.01 * Math.sin(time * 7.7 + 2));
       emberT -= dt; if (emberT <= 0) { emberT = 0.5 + Math.random() * 2; A.play('ember', { vol: 0.45 }); } }
-    else pt.position.set(-0.13, 0.02, G.selfie ? 1.0 : -0.6);   /* grabándose, el foco de infrarrojos va detrás del móvil: pegado a la cara la quemaba */
+    else pt.position.set(-0.13, 0.02, G.selfie ? 1.0 : P.nv ? -.6+close : -.6);   /* grabándose, el foco de infrarrojos va detrás del móvil: pegado a la cara la quemaba */
     if (G.selfie) { pt.color.setHex(0xffffff); pt.intensity = G.selfieNV ? 2.8 : 0; pt.distance = 14; }
     else if (P.nv) { pt.color.setHex(0xffffff); pt.intensity = 2.6; pt.distance = 13; }
     else if (P.torchOn) { pt.color.setHex(0xffa050); pt.intensity = 12 * P.torchA * torchFlick(time); pt.distance = 18; }
@@ -235,7 +252,7 @@ export function makePlayer(G) {
       vm.position.set(Math.cos(P.bob) * 0.008, Math.abs(Math.sin(P.bob)) * 0.01 - (P.crouch ? 0.02 : 0), 0); vm.visible = !P.nv;
 
       // objetivo de interacción
-      const d = P.dir(); let best = null, bs = 0; for (const it of W.inter) { if (!it.on) continue; tmp.copy(it.pos).sub(cam.position); const dist = tmp.length(); if (dist > (it.r || 2.1)) continue; const dot = tmp.normalize().dot(d); if (dot < (dist < 1 ? 0.6 : 0.88)) continue; if (W.wallBetween(cam.position.x, cam.position.z, it.pos.x, it.pos.z)) continue;   /* nada a través de las paredes de la casa */ const sc = dot - dist * 0.04; if (sc > bs) { bs = sc; best = it; } } P.target = P.frozen ? null : best;
+      const d = P.dir(); let best = null, bs = 0; for (const it of W.inter) { if (!it.on || (it.accessible && !it.accessible(P.pos))) continue; tmp.copy(it.pos).sub(cam.position); const dist = tmp.length(); if (dist > (it.r || 2.1)) continue; const dot = tmp.normalize().dot(d); if (dot < (dist < 1 ? 0.6 : 0.88)) continue; if (W.wallBetween(cam.position.x, cam.position.z, it.pos.x, it.pos.z)) continue;   /* nada a través de las paredes de la casa */ const sc = dot - dist * 0.04; if (sc > bs) { bs = sc; best = it; } } P.target = P.frozen ? null : best;
     }
   };
   return P;

@@ -17,7 +17,13 @@
   #moonBody{white-space:pre-line;font:clamp(14px,2.1vh,19px)/1.44 Georgia;color:#e5e0d5;max-width:640px;margin:0}
   #moonBtns{display:flex;gap:15px;flex-wrap:wrap;justify-content:center}
   #moonBtns .btn{font-size:13px;margin:5px auto;min-width:0}
-  body.luna #noise i{background:#98dadd}
+  body.luna{--sight:#98dadd}
+  body.luna[data-sight=seen]{--sight:#ffce7e}
+  body.luna[data-sight=hunt]{--sight:#ff796b}
+  body.luna[data-sight=search]{--sight:#e1c59c}
+  body.luna #noise i{background:var(--sight)}
+  body.luna #hud>div:first-child,body.luna[data-sight] #guide{color:var(--sight)}
+  #tpbar select.btn option{background:#131b20;color:#e3e1df}
   body.luna #guide{color:#c8f4ff}
   #guide:empty{display:none}
   body.touch #guide{top:29%;max-width:49vw;padding:.55em 1.7em}
@@ -36,6 +42,7 @@
   #hud{position:fixed;left:26px;bottom:24px;font-size:11px;letter-spacing:.18em}
   .bar{width:170px;height:5px;background:rgba(255,255,255,.12);margin:3px 0 9px;position:relative}
   .bar i{position:absolute;left:0;top:0;bottom:0;background:#d8d4c8;transition:width .12s}
+  body:not(.luna) #noise::after{content:"";position:absolute;left:var(--jump);top:-2px;bottom:-2px;width:2px;background:#ff9173}
   #noise i{background:linear-gradient(90deg,#8ab890,#e0c050 55%,#d03020)}
   #hudR{position:fixed;right:26px;bottom:24px;text-align:right;font-size:13px;letter-spacing:.08em;text-shadow:0 0 5px #000}
   #hudR span{display:block;margin-top:4px}
@@ -102,6 +109,7 @@
   #notelist a{display:block;font-size:13px;padding:3px 0;color:#b8b0a0;cursor:pointer}#notelist a:hover{color:#fff}
   /* finales */
   #ending{flex-direction:column;background:#000;text-align:center;justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:26px 12px;box-sizing:border-box}
+  #pause{z-index:20}#pause.cinematic :is(#tpbar,#moonStealth){display:none}
   #ending>*,#pause>*{flex:none}#pause{justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:14px 0;box-sizing:border-box}
   /* modo prueba: los atajos en rejilla y con su propio scroll, para que quepan en cualquier pantalla */
   body:has(:is(#pause,#moonPanel):not(.hide)) :is(#testtag,#fps,#touch,#game){visibility:hidden}
@@ -168,6 +176,35 @@
   #sms .bb small{display:block;text-align:right;font-size:10.5px;color:#9fb8b0;margin-top:2px}#sms .bb small b{font-weight:600;letter-spacing:-2px;margin-left:4px;color:#9fb8b0}#sms .bb small b.blue{color:#53bdeb}
   #sms .inp{display:flex;align-items:flex-end;gap:8px;padding:8px 9px 22px;background:#1f2c34}#sms .inp span{flex:1;min-height:20px;background:#2a3942;border-radius:18px;padding:8px 13px;font-size:14px;line-height:1.25}
   #sms .inp b{width:36px;height:36px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-size:15px}
+  /* Mando: el cursor es independiente del foco de teclado y del puntero. */
+  #menu{justify-content:safe center;overflow-y:auto}
+  #menu>*{flex:none}
+  .padOnly,body.pad :is(.keys,#touch,#padWake){display:none}
+  body.pad .padOnly{display:block}
+  body.pad .panel .padFocus{transition:none;outline:2px solid #e8ba70;outline-offset:-2px;background:#60452266;color:#ffe4b2;scroll-margin:5px}
+  body.pad .slot.sel:not(.padFocus){border-color:#756955}
+  .padHelp,#moonStealth{margin:18px 16px 0;max-width:780px;font-size:clamp(12px,1.9vh,15px);line-height:1.85;text-align:center;color:#c5bbac}
+  #moonStealth:empty{display:none}
+  .padHelp b,#padSection{color:#f5ce92;font-weight:600;letter-spacing:.04em}
+  #padWake{display:block;color:#f5ce92}
+  body.pad #inv{flex-direction:column;gap:12px}
+  body.pad:has(#inv:not(.hide)) :is(#game,#fps,#testtag){visibility:hidden}
+  body.pad #inv .box{height:min(640px,calc(100vh - 74px));grid-template-rows:minmax(0,1fr)}
+  body.pad #inv .col:first-child{display:flex;flex-direction:column}
+  body.pad #inv .col:first-child>*{flex:none}
+  body.pad #inv #grid{flex:0 1 auto;min-height:84px;overflow:auto;align-content:start}
+  body.pad #inv:not(.padNotes) :is(#notelist,#det+h2){display:none}
+  body.pad #inv.padNotes :is(#grid,#det,.col:first-child h2:first-child){display:none}
+  body.pad #inv #det{min-height:0}
+  body.pad #inv .row{padding-inline:6px}
+  #padBag{margin:0;font-size:13px}
+  body.pad #det .sbtn::before{content:'✕  ';color:#8fbdff}
+  body.pad #det #useb2::before{content:'□  ';color:#f4abc8}
+  body.pad :is(#skip,#rhint){font-size:0;opacity:.88}
+  body.pad #skip::before{content:'✕  SALTAR';font-size:13px}
+  body.pad #rhint::before{content:'↕  LEER   ·   ○  CERRAR';font-size:13px}
+  body.pad #prompt b{display:inline-block}
+  #padAudio{position:fixed;top:8%;left:50%;transform:translateX(-50%);padding:9px 16px;font-size:13px;background:#151310e8;color:#f5ce92;z-index:91;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 </head>
@@ -188,15 +225,24 @@
 <div id="menu" class="panel hide">
   <h1>ENTRAÑAS DE LA TIERRA<small>ALGO ESCUCHA BAJO LOS APALACHES</small></h1>
   <div style="margin-top:44px"><button class="btn" id="bnew">NUEVA PARTIDA</button><button class="btn" id="bcont">CONTINUAR</button><button class="btn hide" id="bscores">PUNTUACIONES</button><button class="btn" id="btest">MODO PRUEBA</button><button class="btn" id="bvoice">VOZ: ACTIVADA</button><button class="btn" id="bfull">PANTALLA COMPLETA</button><button class="btn" id="bcred">CRÉDITOS</button></div>
-  <div class="keys"><b>WASD</b> moverse · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar · <b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie · <b>TAB</b> mochila<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>5</b> bengala · <b>6</b> escopeta · <b>RUEDA</b> cambiar lo que llevas en la mano · <b>CLIC</b> usar / lanzar · <b>H</b>/<b>ESC</b> pausa y controles<br>Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.</div>
+  <div class="keys"><b>WASD</b> moverse · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar · <b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie · <b>TAB</b> mochila<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>5</b> bengala · <b>6</b> escopeta · <b>RUEDA</b> cambiar lo que llevas en la mano · <b>CLIC</b> usar / lanzar · <b>H</b>/<b>ESC</b> pausa y controles<br>Usa auriculares. Ellos no ven tu luz. Oyen todo lo demás.<span id="padWake">¿Mando de PS4? Pulsa un botón para activarlo.</span></div>
 </div>
+<template id="padHelp"><div class="padOnly padHelp">
+  <b>MANDO PS4</b>　✕ confirmar · ○ volver · OPTIONS pausa<br>
+  <b>Stick izq.</b> moverse · <b>Stick der.</b> mirar · <b>L2</b> correr · <b>○</b> agacharse · <b>✕</b> interactuar · <b>△</b> mochila<br>
+  <b>↑</b> linterna · <b>□</b> pilas · <b>←</b> mechero · <b>→</b> antorcha · <b>↓</b> infrarrojos · <b>R3</b> selfie<br>
+  <b>L1 / R1</b> cambiar arma · <b>R2</b> usar / lanzar · <b>SHARE</b> guardar arma · <b>L3</b> trampas
+</div></template>
+<div id="padAudio" hidden>Haz clic o pulsa una tecla para activar el sonido.</div>
 <div id="scores" class="panel hide" style="flex-direction:column;z-index:6;background:rgba(0,0,0,.97);justify-content:safe center;overflow-y:auto;overflow-x:hidden;padding:22px 12px;box-sizing:border-box"><h1 style="font-size:30px">PUNTUACIONES</h1><div id="scbody"></div><button class="btn" id="bscback" style="flex:none">VOLVER</button></div>
 <div id="diff" class="panel hide" style="flex-direction:column;z-index:6;background:rgba(0,0,0,.94)"><div id="difft" style="letter-spacing:.4em;font-size:15px;margin-bottom:18px"></div><div id="diffb"></div></div>
 <div id="fps" style="position:fixed;top:22px;left:50%;transform:translateX(-50%);z-index:30;font:600 11px Consolas,monospace;letter-spacing:.08em;opacity:.85;pointer-events:none;text-shadow:0 0 3px #000"></div>
 <div id="testtag" class="hide" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;font:600 10px 'Segoe UI',system-ui,sans-serif;letter-spacing:.3em;color:#e0b050;opacity:.7;pointer-events:none">MODO PRUEBA</div>
-<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bfull2">PANTALLA COMPLETA</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div id="tpbar" class="hide"></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
+<div id="pause" class="panel hide" style="flex-direction:column"><h1 style="font-size:36px">PAUSA</h1><div style="margin-top:20px"><button class="btn" id="bres">CONTINUAR</button><button class="btn" id="bfull2">PANTALLA COMPLETA</button><button class="btn" id="bquit">SALIR AL MENÚ</button></div><div id="tpbar" class="hide"></div><div id="moonStealth"></div><div class="keys" style="opacity:.85;font-size:14px"><div style="letter-spacing:.3em;font-size:11px;opacity:.6">CONTROLES</div><b>WASD</b> moverse · <b>RATÓN</b> mirar · <b>SHIFT</b> correr · <b>C</b> agacharse · <b>E</b> interactuar<br><b>F</b> linterna · <b>R</b> cambiar pilas · <b>G</b> mechero · <b>X</b> antorcha · <b>Q</b> cámara infrarroja · <b>V</b> selfie<br><b>TAB</b> mochila (objetos, silenciar equipo, trampas, notas)<br><b>1</b> hacha · <b>2</b> revólver · <b>3</b> espray · <b>4</b> piedra · <b>CLIC</b> usar / lanzar<br><b>H</b> o <b>ESC</b> este menú<br><span style="opacity:.6">La tienda de campaña (en la mochila) guarda la partida.</span></div></div>
 <div id="reader" class="panel hide"><img id="photo" class="hide"><div id="paper"></div><div id="rsub"></div><div id="rhint">[E] / [ESPACIO] CERRAR</div></div>
-<div id="inv" class="panel hide"><div class="box">
+<div id="inv" class="panel hide">
+<div id="padBag" class="padOnly padHelp"><b id="padSection">Mochila</b>　 L1 / R1 sección · Cruceta elegir · ✕ acción · □ alternativa · ○ cerrar</div>
+<div class="box">
   <div class="col"><h2>MOCHILA</h2><div id="grid"></div><div id="det"></div><h2 style="margin-top:14px">NOTAS Y FOTOGRAFÍAS</h2><div id="notelist"></div></div>
   <div class="col"><h2>EQUIPO · LO QUE TE DELATA</h2><div id="gear"></div><h2 style="margin-top:18px">FABRICAR TRAMPAS</h2><div id="craft"></div><div class="keys" style="text-align:left;margin-top:14px">[TAB] cerrar</div></div>
 </div></div>

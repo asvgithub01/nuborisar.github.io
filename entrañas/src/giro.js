@@ -1,11 +1,12 @@
 import { patrol } from './foley.js';
 import * as THREE from 'three';
+import { routeToWall, climbPose } from './trepa.js';
 import { makeCreature } from './quad.js';
 import { sheriffBody, hasSheriff, hasActor, sheriffActor } from './sheriff.js';
 import { addPickup, N, rock } from './world.js';
-import { wait, mulberry } from './util.js';
+import { wait, later, mulberry } from './util.js';
 
-// El giro: muerto el de la celda, el móvil pilla cobertura en la casa y Dani escribe a emergencias. Le citan «donde cayó».
+// El giro: tras la fuga del laboratorio, el móvil pilla cobertura en la casa y Dani escribe a emergencias. Le citan «donde cayó».
 // Allí le siguen los Primeros y otros infectados, que trepan junto al agujero; llega el sheriff Blackwood a rematarlo y son ellos los que lo cazan a él.
 const MSG = 'Me caí en una cueva y no puedo salir, en las coordenadas 38.3306, -80.0211, ladera norte de Hollow Creek. Vengan rápido. Hay criaturas caníbales aquí dentro.';
 const REPLY = 'No se preocupe. Vuelva a donde cayó y allí nos vemos.';
@@ -25,10 +26,10 @@ export function setupTwist(G) {
   /* luces del coche patrulla y linterna del sheriff. No se añade ninguna luz a la escena: añadir o quitar una obliga a recompilar todos los materiales (un parón de segundos)
      y cada luz de más encarece todos los fotogramas. El rojo y el azul nunca lucen a la vez, así que los hace la luz de las explosiones (G.fxLight);
      la linterna es el foco de luna del agujero, que mientras está encendida cambia de color y apunta a donde ella */
-  const hy = H.y1, fx = G.fxLight, moon = H.moon, moon0 = { color: moon.color.clone(), distance: moon.distance, penumbra: moon.penumbra, decay: moon.decay, pos: moon.position.clone(), tgt: moon.target.position.clone() }; let beamOn = false;
+  const hy = H.y1, fx = G.fxLight, moon = H.moon, moon0 = { angle: moon.angle, intensity: moon.intensity, color: moon.color.clone(), distance: moon.distance, penumbra: moon.penumbra, decay: moon.decay, pos: moon.position.clone(), tgt: moon.target.position.clone() }; let beamOn = false;
   const beam = { target: moon.target, set angle(v) { if (beamOn) moon.angle = v; },
     set intensity(v) { if (v > 0) { if (!beamOn) { beamOn = true; moon.color.set(0xfff0d0); moon.distance = 40; moon.penumbra = 0.6; moon.decay = 1.1; moon.angle = 0.32; moon.position.set(H.x + 0.3, hy - 0.4, H.z); moon.target.position.set(H.x, H.y0, H.z); } moon.intensity = v; }
-      else if (beamOn) { beamOn = false; moon.color.copy(moon0.color); moon.distance = moon0.distance; moon.penumbra = moon0.penumbra; moon.decay = moon0.decay; moon.position.copy(moon0.pos); moon.target.position.copy(moon0.tgt); H.set(H.big); } } };
+      else if (beamOn) { beamOn = false; moon.color.copy(moon0.color); moon.distance = moon0.distance; moon.penumbra = moon0.penumbra; moon.decay = moon0.decay; moon.position.copy(moon0.pos); moon.target.position.copy(moon0.tgt); moon.angle = moon0.angle; moon.intensity = moon0.intensity; } } };
   W.clearTites(H.x, H.z, 5);   /* nada colgando junto al agujero: tiene que verse quién se asoma */
   /* dónde cae el sheriff: al lado del montón de piedras del centro, dentro del haz de luz */
   const BP = (() => { for (const a of [1.57, 0.8, 2.4, -1.57, 0, 3.14]) { const x = H.x + Math.cos(a) * 2.9, z = H.z + Math.sin(a) * 2.9; if (W.navOk(x, z) && !W.blocked(x, z)) return { x, z }; } return { x: H.x + 0.25, z: H.z + 0.2 }; })();
@@ -38,6 +39,10 @@ export function setupTwist(G) {
     if (G.entering || (!cops && !G.fxBusy)) return; // la caída usa este mismo foco
     G.fxBusy = cops;
     if (!cops) { fx.intensity = 0; fx.color.setHex(0xffb060); return; }
+    if(T.flash>0) {
+      T.flash-=dt; fx.position.copy(T.muzzle); fx.color.setHex(0xffcc88); fx.intensity=68;
+      return;
+    }
     // Dos destellos por lado con un intervalo de luz cálida entre barridos.
     const ph = time * 0.96 % 1, side = ph < 0.5 ? -1 : 1, u = ph * 2 % 1;
     const pulse = Math.exp(-((u - 0.21) ** 2) * 90) + 0.74 * Math.exp(-((u - 0.54) ** 2) * 105);
@@ -58,7 +63,7 @@ export function setupTwist(G) {
     if (T.busy) return; T.busy = true; const prev = G.objective, el = $('sms'); G.state = 'cut'; G.cine = true; G.skip = false; P.frozen = true; P.nv = false; $('skip').classList.remove('hide');
     el.innerHTML = '<div class="ph" id="smsph"><div class="notch"></div><div class="st"><span>23:47</span><span id="smsbars"></span></div><div class="hd"><i>‹</i><span class="av">🚨</span><div><b>411 Emergencias</b><small id="smsstat">Condado de Pocahontas</small></div></div><div class="msgs" id="smsmsgs"></div><div class="inp"><span id="smsinp"></span><b>➤</b></div></div>';
     const ph = $('smsph'), mv = (x, y, r) => { ph.style.transform = `translate(${x}vw,${y}vh) rotate(${r}deg)`; }; let sig = 0; bars(0); el.style.opacity = 0; el.classList.remove('hide'); requestAnimationFrame(() => { el.style.opacity = 1; }); AU.play('beep');
-    const flick = setInterval(() => { if (sig === 0) bars(Math.random() < 0.3 ? 1 : 0); else if (sig === 1) bars(Math.random() < 0.55 ? 1 : Math.random() < 0.5 ? 2 : 0); }, 420);
+    const stopFlick = later(() => { if (sig === 0) bars(Math.random() < 0.3 ? 1 : 0); else if (sig === 1) bars(Math.random() < 0.55 ? 1 : Math.random() < 0.5 ? 2 : 0); }, 420, true);
     await G.say('Espera… ¿una rayita? ¡Aquí hay una rayita de cobertura!', { whisper: true });
     mv(-15, -5, -8); await G.say('No, no, no, no te vayas. Más alto… hacia la ventana…', { whisper: true });
     sig = 1; mv(12, -8, 7); await pause(1300);
@@ -73,8 +78,8 @@ export function setupTwist(G) {
     await G.say('¡Sí! ¡Azul! ¡Lo han leído! ¡Lo han leído!', { whisper: true });
     $('smsstat').textContent = 'escribiendo…'; await pause(2800); $('smsstat').textContent = 'en línea'; bubble('in', REPLY, ''); AU.play('beep'); await pause(2600);
     // leída la respuesta, vuelve la vista normal
-    clearInterval(flick); el.style.opacity = 0; await wait(480); el.classList.add('hide'); $('skip').classList.add('hide'); G.skip = false; G.cine = false; P.frozen = false; G.state = 'play';
-    G.flags.sms = true; G.flags.smsObj = prev; G.setObjective('Vuelve al campamento, donde caíste: allí te recogen'); T.busy = false; G.lock();
+    stopFlick(); el.style.opacity = 0; await wait(480); el.classList.add('hide'); $('skip').classList.add('hide'); G.skip = false; G.cine = false; P.frozen = false; G.state = 'play';
+    G.flags.sms = true; G.flags.smsObj = prev; G.setObjective('Vuelve al agujero por donde caíste: allí te recogen'); T.busy = false; G.lock();
     G.say('«Allí nos vemos.» Por fin. ¡Vienen a por mí! No puedo creerlo.', { whisper: true });
   };
 
@@ -108,12 +113,12 @@ export function setupTwist(G) {
     if (G.flags.sheriff) done(); else T.stage = 'fail';
   }
   // el cuerpo del sheriff en el suelo, bajo el agujero, con lo que llevaba
-  function body() { if (T.body || !hasSheriff()) return; const b = T.body = sheriffBody(), x = BP.x + BODY.dx, z = BP.z + BODY.dz; b.rotation.y = BODY.yaw; b.position.set(x, W.floorY(x, z) + 0.02, z); scene.add(b); b.updateMatrixWorld(true); b.userData.arma.visible = !G.taken.has('p_sh_pistola'); if (G.gore) G.gore.pool({ x: BP.x + POOL.dx, z: BP.z + POOL.dz }, 1.9);   /* el charco va con el cuerpo: también al cargar partida */ }
-  // dónde queda: boca arriba, con la cabeza en el hueco entre la roca grande y la de su derecha (a 30 cm de ambas, sin tocarlas) y el charco de sangre bajo el pecho
-  const BODY = { dx: 0.3, dz: -0.32, yaw: 0.25 }, POOL = { dx: 0.2, dz: -0.54 };
+  function body() { if (T.body || !hasSheriff()) return; const b = T.body = sheriffBody(), x = BP.x + BODY.dx, z = BP.z + BODY.dz; b.rotation.y = BODY.yaw; b.position.set(x, W.floorY(x, z) + 0.003, z); scene.add(b); b.updateMatrixWorld(true); b.userData.arma.visible = !G.taken.has('p_sh_pistola'); if (G.gore) G.gore.sheriff(BP.x + POOL.dx, BP.z + POOL.dz, G.flags.sheriff);   /* el charco va con el cuerpo: también al cargar partida */ }
+  // La sien junto a la piedra del flanco izquierdo, mano y revólver hacia el paso.
+  const BODY = { dx: .12, dz: -.2, yaw: .63 }, POOL = { dx: .012, dz: -.39 };
 
-  // ================= el derrumbe =================
-  // No se hunde ningún paso: se viene abajo más techo en el agujero por el que cayó Dani. Queda más grande y con más rocas debajo.
+  // El brocal es el mismo durante toda la partida. Conservar el saliente
+  // que sirve de apoyo al cuerpo del sheriff sin consumir W.rng.
   // Las piezas están apoyadas en y=0 antes de girar. Calcular el contacto
   // tras la rotación, no dejar la piedra levitando sobre su centro.
   function settleRock(r, size) {
@@ -123,36 +128,26 @@ export function setupTwist(G) {
     for (let i = 0; i < p.count; i++) low = Math.min(low, p.getX(i) * m[1] + p.getY(i) * m[5] + p.getZ(i) * m[9]);
     r.position.y = W.floorY(r.position.x, r.position.z) - low - size * 0.13;
   }
-  function rubble() {
-    if (H.extra) return;
-    const R = mulberry(4411), g = new THREE.Group();
-    for (let i = 0; i < 18; i++) {
-      const a = R() * 6.28, d = 1.7 + R() * 2.3, x = H.x + Math.cos(a) * d, z = H.z + Math.sin(a) * d, size = 0.14 + R() * 0.3;
-      if (Math.hypot(x - BP.x - BODY.dx, z - BP.z - BODY.dz) < 1.3) continue;
-      const r = rock(W, size, true); r.position.set(x, 0, z); r.rotation.set(R() * 6, R() * 6, R() * 6);
-      settleRock(r, size); g.add(r);
-    }
-    scene.add(g); H.extra = g;
+  {
+    // Fragmento encajado contra la roca grande. La visera acaba bajo el saliente.
+    const lip=rock({rng:mulberry(912),rockMatI:W.rockMatI},.66,true);
+    lip.castShadow=true;lip.rotation.set(.24,.54,-.24);
+    lip.position.set(BP.x-.495,0,BP.z-.932);
+    lip.scale.y*=1.60;
+    settleRock(lip,.28); scene.add(lip);
   }
-  T.collapse = (seen) => { if (seen) G.flags.hoyoVisto = true; if (H.big) return; rubble(); H.set(true); G.flags.hoyo = true; };   /* seen: ya no hace falta que Dani lo comente al volver */
-  let dustTex = null;
-  const dust = (p) => { if (!dustTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); dustTex = new THREE.CanvasTexture(c); }
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0x4a4540, transparent: true, opacity: 0.3, depthWrite: false })); s.position.copy(p); s.position.y += 0.15; scene.add(s); let t = 0; const up = (dt) => { t += dt / 2.4; s.scale.setScalar(0.3 + t * 1.7); s.position.y += dt * 0.22; s.material.opacity = 0.3 * (1 - t); if (t >= 1) { scene.remove(s); s.material.dispose(); G.updaters.delete(up); } }; G.updaters.add(up); };
-  // cuando Dani vuelve y lo ve: todavía caen piedras del borde
-  function aftershock() { rubble(); AU.play('rockfall', { pos: { x: H.x, y: H.y0, z: H.z }, vol: 0.6 }); P.shake = Math.max(P.shake, 0.2); const list = [];
-    for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28, d = H.r * (0.7 + Math.random() * 0.4), s = 0.12 + Math.random() * 0.24, r = rock(W, s, true), x = H.x + Math.cos(a) * d, z = H.z + Math.sin(a) * d; r.position.set(x, H.y1 - 0.4, z); r.visible = false; H.extra.add(r); list.push({ r, size: s, t: -i * 0.3 - Math.random() * 0.25, vy: 0, fy: W.floorY(x, z) + s * 0.2, sx: Math.random() * 6 - 3, sz: Math.random() * 6 - 3 }); }
-    const up = (dt) => { let live = 0; for (const o of list) { if (o.done) continue; live++; o.t += dt; if (o.t < 0) continue; o.r.visible = true; o.vy += 9.8 * dt; o.r.position.y -= o.vy * dt; o.r.rotation.x += o.sx * dt; o.r.rotation.z += o.sz * dt; if (o.r.position.y <= o.fy) { settleRock(o.r, o.size); o.done = true; AU.play('thud', { pos: o.r.position, vol: 0.5 }); dust(o.r.position); } } if (!live) G.updaters.delete(up); }; G.updaters.add(up); }
-  T.aftershock = aftershock;
   function done() {
-    if (T.loot) return; T.loot = true; T.gone = false; T.watch = false; T.stage = 'idle'; body(); const x = BP.x, z = BP.z, put = (id, item, n, dx, dz) => { if (!G.taken.has(id)) addPickup(W, id, item, n, x + dx, z + dz, { rot: dx * 3 }); };
+    if (T.loot) return; if(!H.sealed) H.collapse(1); moon.intensity=0; T.loot = true; T.gone = false; T.watch = false; T.stage = 'idle'; body(); const x = BP.x, z = BP.z, put = (id, item, n, dx, dz) => { if (!G.taken.has(id)) addPickup(W, id, item, n, x + dx, z + dz, { rot: dx * 3 }); };
     /* el revólver es el que tiene en la mano: se recoge ahí mismo (el objeto suelto no se dibuja, solo su brillo) */
-    if (!G.flags.noArms) { const a = T.body && T.body.userData.arma, c = a ? a.geometry.boundingSphere.center.clone().applyMatrix4(T.body.matrixWorld) : null; if (!G.taken.has('p_sh_pistola')) { const it = addPickup(W, 'p_sh_pistola', 'pistola', 1, c ? c.x : x + 0.75, c ? c.z : z + 0.2, { rot: 0 }); if (c && it.obj) it.obj.traverse((o) => { if (o.isMesh) o.visible = false; }); } put('p_sh_balas', 'balas', 6, 0.85, -0.2); } put('p_sh_linterna', 'linterna', 1, -0.25, 0.4);   /* a los lados del cuerpo, no debajo */
-    G.setObjective(G.flags.smsObj || 'Encuentra una salida'); G.flags.smsObj = null;
+    if (!G.flags.noArms) { const a = T.body && T.body.userData.arma, c = a ? a.geometry.boundingSphere.center.clone().applyMatrix4(T.body.matrixWorld) : null; if (!G.taken.has('p_sh_pistola')) { const it = addPickup(W, 'p_sh_pistola', 'pistola', 1, c ? c.x : x + 0.75, c ? c.z : z + 0.2, { rot: 0 }); if (c && it.obj) it.obj.traverse((o) => { if (o.isMesh) o.visible = false; }); } put('p_sh_balas', 'balas', 6, 0.85, -0.2); } put('p_sh_linterna', 'linterna', 1, -0.3, 0.53);   /* a los lados del cuerpo, no debajo */
+    if(!G.flags.gate) G.setObjective(G.inv.has('cizalla') ?
+      'Abre la verja de la mina, al este de la casa' : 'Recoge la cizalla en el laboratorio de la casa');
+    G.flags.smsObj = null;
     // ya a solas: un respiro, la idea de que le han salvado los monstruos y el vídeo para contarlo
     if (!G.flags.shAfter && !T.fail) { G.flags.shAfter = true; G.say('Fuah, se han ido. …Sigo vivo. Joder, sigo vivo.', { whisper: true }); G.say('Me han salvado la vida. Los monstruos me han salvado la vida.', { whisper: true }); G.say('Voy a salir de aquí. Ahora sí que voy a salir.', { whisper: true }); G.queueVlog('sheriff', 16);   /* que le dé tiempo a decir las tres frases antes de sacar el móvil */ }
   }
   T.ambush = async () => {
-    if (T.stage !== 'idle' && T.stage !== 'fail') return; T.stage = 'run'; G.buildEnd(); P.swing = 0; T.fail = false; T.gone = false; T.loot = false; T.collapse(true);
+    if (T.stage !== 'idle' && T.stage !== 'fail') return; T.stage = 'run'; G.buildEnd(); P.swing = 0; T.fail = false; T.gone = false; T.loot = false;
     // llegan por donde ha venido Dani: gritos a su espalda y unos segundos para esconderse
     const src = N.C; [[true, 0], [false, 1], [false, 2]].forEach(([old, i]) => { const [x, z] = free(src.x + (i % 2) * 1.6 - 0.8, src.z + (i - 1) * 1.1); mk(old, x, z).C.g.visible = false; });
     AU.play('screech', { pos: T.pack[0].C.g.position, old: true, vol: 1.2 }); G.onHeard(); P.shake = 0.3;
@@ -169,31 +164,62 @@ export function setupTwist(G) {
     // pasan de largo, van a la pared y trepan hasta el techo, junto al agujero
     let wa = 0, wd = 1e9; for (let a = 0; a < 6.28; a += 0.26) { let d = 2; for (; d < 14; d += 0.3) if (!W.navOk(H.x + Math.cos(a) * d, H.z + Math.sin(a) * d)) break; const pd = Math.hypot(P.pos.x - (H.x + Math.cos(a) * d), P.pos.z - (H.z + Math.sin(a) * d)); if (d >= 4.65 && d < wd && pd > 4.5) { wd = d; wa = a; } }
     if (wd > 1e8) wd = 6; const wx = H.x + Math.cos(wa) * (wd - 0.5), wz = H.z + Math.sin(wa) * (wd - 0.5);
-    T.pack.forEach((m, i) => { m.C.up = 0; m.C.tilt = m.C.look = 0; m.hold = i * 0.7; const [x, z] = free(wx - Math.sin(wa) * (i - 1) * 0.86, wz + Math.cos(wa) * (i - 1) * 0.86); send(m, x, z, 2.7); });
+    const reserved=[];
+    for (const [i,m] of T.pack.entries()) {
+      m.C.up = 0; m.C.tilt = m.C.look = 0; m.hold = i * .7;
+      const [x,z]=free(wx-Math.sin(wa)*(i-1)*1.3,wz+Math.cos(wa)*(i-1)*1.3);
+      m.ascent=routeToWall(W,{x,z},P.pos,reserved) || routeToWall(W,{x,z});
+      if(!m.ascent) { fail(); return; }
+      reserved.push(m.ascent);
+      send(m,m.ascent.x,m.ascent.z,2.7);
+    }
     await until(() => T.pack.every(arrived), 30); if (T.fail) return;
-    await Promise.all(T.pack.map(async (m, i) => { const g = m.C.g; await sleep(i * 0.55); if (T.fail) return; m.air = true; m.C.fixSpeed = 1.6; const x0 = g.position.x, z0 = g.position.z, y0 = g.position.y, y1 = W.ceilY(x0, z0) - 0.25, ry = Math.atan2(Math.cos(wa), Math.sin(wa)); AU.play('click', { pos: g.position, old: m.old, p: 0.8 });
-      await tween(Math.max(1.2, (y1 - y0) / 2.6), (t) => { g.rotation.y = ry; g.rotation.x = -Math.PI / 2 * Math.min(1, t * 6); g.position.y = y0 + (y1 - y0) * t; }); if (T.fail) return;
+    await Promise.all(T.pack.map(async (m, i) => {
+      const g=m.C.g, route=m.ascent;
+      await sleep(i*.55); if(T.fail) return;
+      m.air=true; m.C.fixSpeed=1.6;
+      const foot=g.position.clone(),q=g.quaternion.clone(),pose=new THREE.Quaternion();
+      const base=foot.clone();
+      climbPose(route,0,base,pose);
+      await tween(.35,t=>{
+        g.position.lerpVectors(foot,base,sm(t));
+        g.quaternion.slerpQuaternions(q,pose,sm(t));
+      });
+      if(T.fail) return;
+      await tween(route.length/2.5,(t,dt)=>{
+        climbPose(route,t,g.position,pose);
+        g.quaternion.slerp(pose,1-Math.exp(-dt*17));
+      });
+      if(T.fail) return;
+      const {x:x0,z:z0}=g.position;
       // Repartidos alrededor de la grieta, no en un racimo. En YXZ el giro
       // de techo invierte el eje vertical, pero no el frente local (+Z).
       const axis = Math.atan2(H.z - P.pos.z, H.x - P.pos.x);
-      const an = axis + [-0.79, 0.86, 1.88][i], r = H.rim(an) + (i < 2 ? 0.88 : 1.31);
-      const start = g.quaternion.clone(), end = new THREE.Quaternion();
+      const an = axis + [-0.79, 0.86, 1.88][i], r = H.rim(an) + (i < 2 ? .82 : .64);
+      const end = new THREE.Quaternion();
       // Rodear el hueco por roca firme. Una cuerda recta entre puntos del
       // brocal pasaría por el cielo aunque ambos extremos fueran válidos.
       const a0 = Math.atan2(z0-H.z,x0-H.x), r0 = Math.hypot(x0-H.x,z0-H.z);
       const arc = Math.atan2(Math.sin(an-a0),Math.cos(an-a0));
       const path = t => {
         const a = a0 + arc * t;
-        const radius = Math.max(H.rim(a) + 0.79, r0 + (r-r0)*t);
+        const radius = Math.max(H.rim(a) + .61, r0 + (r-r0)*t);
         return [H.x + Math.cos(a)*radius, H.z + Math.sin(a)*radius];
       };
       const rot = new THREE.Euler(0,0,Math.PI,'YXZ');
-      await tween(Math.max(1.5, Math.hypot(arc*(r0+r)/2,r-r0)/2.45), t => {
-        const k = sm(t), [x,z] = path(k), [px,pz] = path(k+0.006);
-        g.position.set(x,W.ceilY(x,z)-0.1,z);
-        const dir = Math.atan2(px-x,pz-z), delta = Math.atan2(H.x-x,H.z-z)-dir;
-        rot.y = dir + Math.atan2(Math.sin(delta),Math.cos(delta))*sm(Math.max(0,(t-.74)/.26));
-        g.quaternion.slerpQuaternions(start,end.setFromEuler(rot),sm(Math.min(1,t*5)));
+      // Velocidad por distancia real, también en la pendiente del collar.
+      const track=new THREE.CatmullRomCurve3(Array.from({length:41},(_,j)=>{
+        const [x,z]=path(j/40);
+        return new THREE.Vector3(x,H.roof(x,z)-.1,z);
+      }));
+      const dir=new THREE.Vector3();
+      await tween(Math.max(1.5,track.getLength()/2.45),(t,dt)=>{
+        const k=sm(t);
+        track.getPointAt(k,g.position); track.getTangentAt(k,dir);
+        const facing=Math.atan2(dir.x,dir.z), delta=Math.atan2(H.x-g.position.x,H.z-g.position.z)-facing;
+        rot.y=facing+Math.atan2(Math.sin(delta),Math.cos(delta))*sm(Math.max(0,(t-.74)/.26));
+        rot.x=Math.asin(dir.y)*(1-sm(Math.max(0,(t-.7)/.3)));
+        g.quaternion.rotateTowards(end.setFromEuler(rot),dt*6.8);
       });
       m.C.fixSpeed = 0; m.C.hunch = 0.92;
     }));
@@ -300,7 +326,7 @@ export function setupTwist(G) {
     // se agacha sobre el borde y mira dentro
     { const lean = play('asomarse', 0, 2.15); await whisper('¡Hostias!… Qué mal rollo, bro.'); if (dead()) return; await lean; if (dead()) return; play('mirar', 0, null, true); }
     await sheriffSay('¿Qué tal estás, chico? Dime algo, que no te veo.'); if (dead()) return;
-    await whisper('Blackwood. Los que llevan doscientos años tapándolo todo.'); if (dead()) return;
+    if (G.notesRead.includes('blackwood') || G.flags.readLab) await whisper('Blackwood. Los que llevan doscientos años tapándolo todo.'); if (dead()) return;
     // enciende la linterna y lo encuentra
     AU.play('lighter'); AU.play('flick'); lamp.visible = true; beam.intensity = 118; beam.angle = 0.22; { const a = new THREE.Vector3(H.x, H.y0, H.z), b = new THREE.Vector3(); await tween(1.7, (t) => { beam.target.position.lerpVectors(a, b.set(P.pos.x, P.pos.y + 1.2, P.pos.z), sm(t)); }); } if (dead()) return; st.track = true; P.shake = 0.25;
     // «ya te veo»: mientras lo dice se va irguiendo, sin prisa; luego desenfunda
@@ -310,7 +336,7 @@ export function setupTwist(G) {
     await whisper('¡Mierda! Eso es una pistola. ¡Hijo de puta!'); if (dead()) return;
     await sheriffSay('No es nada personal, chaval, pero no debiste venir a meter tus narices aquí.'); if (dead()) return;
     // dos de ellos, colgados a su lado, se le echan encima; cae por el agujero hasta el haz de luz
-    const eat = T.pack.slice(0, 2), out = T.pack[2];
+    const eat = T.pack.slice(0, 2);
     AU.hush(); AU.play('sting'); AU.play('screech', { pos: rim, old: true, vol: 1.3 }); P.shake = 0.7;
     await Promise.all(eat.map((m, i) => {
       const g = m.C.g, start = g.position.clone(), side = i ? -1 : 1;
@@ -330,6 +356,17 @@ export function setupTwist(G) {
     if (dead()) return;
     AU.play('scream', { pos: rim, vol: 1.2 }); st.track = false; beam.intensity = 0; lamp.visible = false; AU.play('bite', { pos: rim, old: true });
     if (!act) for (const m of eat) { m.C.reach = 0; m.C.g.rotation.x = 0; }
+    // Desde que cae no se puede reiniciar la emboscada haciendo ruido.
+    T.watch=false;
+    const fire=()=>{
+      T.muzzle=rim.clone();
+      if(act) {
+        grp.add(glow); act.bone('Mano.R',glow.position); glow.position.z+=.22;
+        glow.scale.set(2,2,4); glow.getWorldPosition(T.muzzle);
+        tween(.09,t=>glow.visible=t<1);
+      }
+      T.flash=.09; AU.play('gun',{pos:T.muzzle,vol:1.55}); P.shake=.66;
+    };
     if (act) { // el final de «desenfundar» lo arrastra hacia delante y «caer» lo lleva abajo; se le desvía lo justo para que acabe donde queda el cuerpo
       const fy = W.floorY(BP.x, BP.z), e = act.bone('Pelvis', new THREE.Vector3(), 'caer', act.clips.caer.dur), c0 = Math.cos(yaw), s0 = Math.sin(yaw), ex = rim.x + e.x * c0 + e.z * s0, ez = rim.z - e.x * s0 + e.z * c0, ey = yd + 0.02 + e.y;
       const ease = (k) => { st.tilt = 0; st.K = 1.16 - 0.16 * k; st.off.set((BP.x + BODY.dx - ex) * k, (fy + 0.35 - ey) * k * k, (BP.z + BODY.dz - ez) * k); };
@@ -340,58 +377,83 @@ export function setupTwist(G) {
         }
       })]);
       if (dead()) return;
-      const d2 = act.clips.caer.dur / 1.15, p2 = play('caer', 0, null, false, 1.15); AU.play('scream', { pos: rim, vol: 1.3, p: 0.9 }); zoom(46, d2); await Promise.all([p2, tween(d2, (t) => ease(t))]); }
+      const d2 = act.clips.caer.dur / 1.15, p2 = play('caer', 0, null, false, 1.15); AU.play('scream', { pos: rim, vol: 1.3, p: 0.9 }); zoom(46, d2); let fired=false;
+      await Promise.all([p2, tween(d2,t=>{
+        ease(t);
+        if(t>=.22 && !fired && !dead()) { fired=true; fire(); }
+      })]);
+    } else { fire(); await sleep(.4); }
     if (dead()) return; removeActor(); body(); G.flags.sheriff = true; zoom(46, 0.8); aim(BP.x, W.floorY(BP.x, BP.z) + 0.4, BP.z, 0.8); const bp = new THREE.Vector3(BP.x, W.floorY(BP.x, BP.z) + 0.3, BP.z), chest = new THREE.Vector3(BP.x + POOL.dx, bp.y, BP.z + POOL.dz); AU.play('thud', { pos: bp, vol: 1.3 }); P.shake = 0.6; if (G.gore) G.gore.burst(chest, 0, 1, 26, 3.4);
-    // caen sobre él y lo devoran en la luz
-    await Promise.all(eat.map(async (m, i) => { const g = m.C.g, a = i * Math.PI + 0.4, tx = bp.x + Math.cos(a) * 0.95, tz = bp.z + Math.sin(a) * 0.95, x0 = g.position.x, z0 = g.position.z, y0 = g.position.y, fy = W.floorY(tx, tz); await sleep(i * 0.18); await tween(0.55, (t) => { g.position.set(x0 + (tx - x0) * t, y0 + (fy - y0) * t * t, z0 + (tz - z0) * t); g.rotation.z = Math.PI * (1 - sm(t)); }); g.rotation.z = 0; g.rotation.y = Math.atan2(chest.x - tx, chest.z - tz); m.air = false; m.path = null; m.C.fixSpeed = 0; m.C.reach = m.C.mouth = 0; m.C.squat = 0.28; m.C.hunch = 1.14; AU.play('thud', { pos: g.position }); }));
-    for (let i = 0; i < 9 && !T.fail; i++) { const m = eat[i % eat.length]; AU.play(i % 3 === 2 ? 'growl' : 'bite', { pos: m.C.g.position, old: m.old }); m.C.mouth = 1;
+    // Al ceder la cornisa se corta la sirena; nadie sale al exterior.
+    AU.play('rockfall',{pos:rim,vol:1.5}); AU.play('rumble',{pos:rim});
+    const collapse=tween(1.48,t=>{
+      if(dead())return;
+      H.collapse(t);
+      if(H.sealed && cops) { lightsOff(); P.shake=.55; }
+    });
+    const pack=T.pack.slice();
+    // Dejar libre el lado de Dani para que se vean los tres hocicos.
+    const farSide=Math.atan2(bp.z-P.pos.z,bp.x-P.pos.x);
+    await Promise.all(pack.map(async (m,i)=>{
+      const g=m.C.g, a=farSide+[0,1.52,-1.52][i];
+      const tx=chest.x+Math.cos(a)*1.03,tz=chest.z+Math.sin(a)*1.03;
+      const from=g.position.clone(), fy=W.floorY(tx,tz);
+      const q0=g.quaternion.clone(), facing=Math.atan2(chest.x-tx,chest.z-tz);
+      const q1=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),facing);
+      await sleep(i*.18); if(dead()) return;
+      // Girar durante la caída: al tocar el suelo ya miran al cuerpo.
+      await tween(.82,t=>{
+        g.position.set(from.x+(tx-from.x)*t,from.y+(fy-from.y)*t*t,from.z+(tz-from.z)*t);
+        g.quaternion.slerpQuaternions(q0,q1,sm(t));
+      });
+      if(dead()) return;
+      m.air=false; m.path=null; m.C.fixSpeed=0; m.C.reach=m.C.mouth=0;
+      m.C.squat=.28; m.C.hunch=1.14; AU.play('thud',{pos:g.position});
+    }));
+    if(dead()) return;
+    await collapse; if(dead()) return;
+    // La linterna caída ilumina a los tres, no el cielo tras las rocas.
+    moon.position.set(chest.x-2.7*Math.cos(farSide+.38),bp.y+.68,chest.z-2.7*Math.sin(farSide+.38));
+    moon.target.position.copy(chest); moon.target.position.y+=.32;
+    moon.color.setHex(0xffe6bc); moon.angle=.83; moon.intensity=10;
+    T.watch=!T.guiada;
+    for (let i = 0; i < 9 && !T.fail; i++) { const m = pack[i % pack.length]; AU.play(i % 3 === 2 ? 'growl' : 'bite', { pos: m.C.g.position, old: m.old }); m.C.mouth = 1;
       tween(0.5, t => {
         const bite = Math.sin(t * Math.PI);
         m.C.mouth = Math.max(0, 1 - t * 2.4); m.C.squat = 0.28 + 0.26 * bite;
         m.C.g.rotation.x = bite * 0.28;
       }); if (G.gore) G.gore.burst(chest, Math.cos(i), Math.sin(i), 8, 2.4); if (i === 1 || i === 3) AU.play('scream', { pos: bp, vol: 1.1 - i * 0.2, p: 1 - i * 0.07 }); if (i === 5) AU.play('scream', { pos: bp, vol: 0.5, p: 0.7 }); P.shake = Math.max(P.shake, 0.12); await sleep(0.75); }
-    aim(H.x, hy - 0.4, H.z, 0.9);
-    // otro sale por el agujero; fuera, un grito, y las luces del coche se apagan
-    if (out && !T.fail) {
-      // Recoge las piernas, se engancha al borde y se incorpora HACIA FUERA.
-      const g = out.C.g, from = g.position.clone(), q0 = g.quaternion.clone();
-      const a = Math.atan2(from.z-H.z,from.x-H.x), edge = H.rim(a);
-      const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.PI/2-a,0,'YXZ'));
-      out.C.fixSpeed = 0; out.C.reach = 1;
-      await tween(1.38,t => {
-        const pull = sm(Math.min(1,t/.53)), rise = sm(Math.max(0,(t-.31)/.69));
-        const radius = (1-pull)*Math.hypot(from.x-H.x,from.z-H.z) + pull*(edge-0.8) + 1.15*rise**3;
-        g.position.set(H.x+radius*Math.cos(a),from.y-.97*pull+(H.lip-from.y+1.04)*rise,H.z+radius*Math.sin(a));
-        g.quaternion.slerpQuaternions(q0,q1,sm(Math.min(1,t/.65)));
-        out.C.hunch = 1.16-.58*rise; out.C.reach = 1-rise;
-      });
-      if (T.fail) return;
-      out.C.fixSpeed = 3;
-      await tween(.55,t=>{ const d = edge+.35+2.6*t; g.position.set(H.x+Math.cos(a)*d,H.lip,H.z+Math.sin(a)*d); });
-      if (T.fail) return;
-      scene.remove(g); T.pack.splice(T.pack.indexOf(out), 1); await sleep(0.8); AU.play('roar', { vol: 1.5 }); P.shake = 0.9; await sleep(1.5); if (dead()) return; AU.play('carcrash', { vol: 1.3 }); P.shake = 1; await sleep(0.45); cops = false; fx.intensity = 0; await sleep(0.5); P.shake = 0.7; await sleep(1.0); }
-    lightsOff(); zoom(72, 1.2); await sleep(0.8); if (T.fail) return;
-    await whisper('¡Coño! ¡Ha salido fuera! ¡Ha reventado el coche!'); if (dead()) return;
+    if(dead())return;
+    zoom(72,1.2);
+    await whisper('¡Joder! …Un desprendimiento. Eso lo ha oído todo el mundo.'); if(dead())return;
     await whisper('Flipo, peña, venía a matarme. El sheriff venía a matarme.'); if (dead()) return;
     // se van por donde vinieron; en cuanto Dani deja de verlos, ya no están
-    const last = T.pack.filter(m => m.air); await Promise.all(last.map((m) => { const g = m.C.g, y0 = g.position.y, fy = W.floorY(g.position.x, g.position.z); return tween(0.55, (t) => { g.position.y = y0 + (fy - y0) * t * t; g.rotation.z = Math.PI * (1 - sm(t)); }).then(() => { g.rotation.z = 0; m.air = false; m.C.fixSpeed = undefined; AU.play('thud', { pos: g.position }); }); }));
     for (const m of T.pack) { m.C.squat = 0; m.C.hunch = 0.5; m.C.fixSpeed = undefined; m.hold = Math.random() * 1.5; send(m, N.C.x, N.C.z, 2.4); }
     $('skip').classList.add('hide'); G.cine = false; G.skip = false; P.frozen = false; G.state = 'play'; T.gone = true; T.watch = true; T.stage = 'leave'; G.setObjective('Espera a que se vayan y registra al sheriff'); G.lock();
   };
 
-  /* atajo del modo prueba: te deja escondido junto al campamento y lanza la escena */
-  T.demo = () => { if (T.stage !== 'idle' && T.stage !== 'fail') return; G.flags.sms = true; G.flags.sheriff = false; T.loot = false; { let x = H.x - 5.5, z = H.z - 4; busca: for (let r = 0; r < 5; r += 0.4) for (let a = 0; a < 6.28; a += 0.5) { const qx = H.x - 5.5 + Math.cos(a) * r, qz = H.z - 4 + Math.sin(a) * r; if (W.navOk(qx, qz) && !W.blocked(qx, qz, 0.5) && Math.hypot(qx - H.x, qz - H.z) > 5) { x = qx; z = qz; break busca; } } P.pos.set(x, W.floorY(x, z), z);
+  /* atajo del modo prueba: te deja escondido junto al agujero y lanza la escena */
+  T.demo = () => { if (T.stage !== 'idle' && T.stage !== 'fail') return; H.resetCollapse(); moon.position.copy(moon0.pos); moon.target.position.copy(moon0.tgt);
+    delete G.flags.declinedHelp;
+    moon.angle=moon0.angle; moon.color.copy(moon0.color); G.flags.sms = true; G.flags.sheriff = false; T.loot = false; { let x = H.x - 5.5, z = H.z - 4; busca: for (let r = 0; r < 5; r += 0.4) for (let a = 0; a < 6.28; a += 0.5) { const qx = H.x - 5.5 + Math.cos(a) * r, qz = H.z - 4 + Math.sin(a) * r; if (W.navOk(qx, qz) && !W.blocked(qx, qz, 0.5) && Math.hypot(qx - H.x, qz - H.z) > 5) { x = qx; z = qz; break busca; } } P.pos.set(x, W.floorY(x, z), z);
       P.yaw = Math.atan2(x - H.x, z - H.z); P.pitch = 0.22;
     } };   /* sitio libre: nunca dentro de una roca */
 
   // ================= disparadores =================
   let smsT = 0;
   G.updaters.add((dt) => {
-    if (G.state !== 'play' || G.selfie || T.busy || !P.alive) return; const f = G.flags;
-    if (!!f.hoyo !== H.big) { if (f.hoyo) T.collapse(); else H.set(false); }   /* partida cargada o nueva: el agujero, como diga la partida */
-    if (f.hoyo && !f.hoyoVisto && !f.sheriff && T.stage === 'idle' && Math.hypot(P.pos.x - H.x, P.pos.z - H.z) < 17) { f.hoyoVisto = true; aftershock(); G.bark('El agujero. Ahora es el doble de grande.'); }
+    if (G.state !== 'play' || G.moon || G.selfie || T.busy || !P.alive) return; const f = G.flags;
+    if(f.declinedHelp && !f.sheriff)return;
     if (T.body && T.body.userData.arma.visible && G.taken.has('p_sh_pistola')) T.body.userData.arma.visible = false;
-    if (!f.sms) { const sp = E.list.find(e => e.id === 'specimen'), dead = sp ? sp.state === 'dead' : (G.deadIds || []).includes('specimen'); if (dead && f.cell && W.inHouse(P.pos.x, P.pos.z) && !E.hunting) { if ((smsT += dt) > 2.5) T.sms(); } else smsT = 0; return; }
+    if (!f.sms && !f.sheriff) {
+      if(!f.cell || f.gate)return;
+      const byWindow=W.inHouse(P.pos.x,P.pos.z) && P.pos.x<W.HOUSE.x0+14;
+      const escaped=G.inv.has('cizalla') || E.list.some(e=>e.id==='specimen' && e.state==='dead') || G.deadIds?.includes('specimen');
+      if(escaped && byWindow && !E.hunting) {
+        if((smsT+=dt)>2.5) T.sms();
+      } else smsT=0;
+      return;
+    }
     if (f.sheriff) { if (!T.loot && T.stage === 'idle') done(); return; }
     const d = Math.hypot(P.pos.x - H.x, P.pos.z - H.z);
     if (T.stage === 'fail' && d > 34 && !E.hunting) T.stage = 'idle';

@@ -64,7 +64,14 @@ export function setupScore(G) {
       notas: [leidas.size, new Set([...puestas, ...leidas]).size], objetos: [actual.recogidos + (prev?.recogidos || 0), actual.total + (prev?.total || 0)], vlogs: G.vlogs | 0, mordiscos: G.player.bites | 0, muertes: muertes(), guardados: s.guardados | 0, cazas: s.cazas | 0, sheriff: !!G.flags.sheriff, prueba: !!G.test };
     /* puntos: lo conseguido, por la dificultad */
     const L = r.lineas = [], add = (t, p) => { if (p) L.push([t, Math.round(p)]); };
-    add('Final: ' + FIN[fin][0], FIN[fin][1]); add(`Criaturas muertas (${r.muertos})`, r.muertos * 60); add(`Muertas con trampas (${r.por.trampa || 0})`, (r.por.trampa || 0) * 40);
+    add('Final: ' + FIN[fin][0], FIN[fin][1]);
+    const kills=Math.max(0,r.muertos-(G.flags.moonKills||0));
+    const traps=Math.max(0,(r.por.trampa||0)-(G.flags.moonTrapKills||0));
+    add(`Criaturas muertas (${kills})`,kills*60);add(`Muertas con trampas (${traps})`,traps*40);
+    if(G.moon){
+      add('Sin matar a ningún vigía',G.flags.moonKills?0:900);
+      add('Sin ser identificado',G.flags.moonAlerts?0:1200);
+    }
     add(`Notas leídas (${r.notas[0]} de ${r.notas[1]})`, r.notas[0] * 120 + (r.notas[1] && r.notas[0] >= r.notas[1] ? 1000 : 0)); add(`Objetos recogidos (${r.objetos[0]} de ${r.objetos[1]})`, r.objetos[0] * 15); add(`Vídeos grabados (${r.vlogs})`, r.vlogs * 100);
     add(`Tiempo (${hms(r.t)})`, Math.max(0, Math.min(3000, 3000 - (r.t / 60 - 40) * 40))); add(r.muertes ? `Muertes (${r.muertes})` : 'Sin morir', r.muertes ? -250 * r.muertes : 1500); add('Sin mordiscos', r.mordiscos ? 0 : 500);
     add(r.guardados ? `Partidas guardadas (${r.guardados})` : 'Sin guardar', r.guardados ? -Math.min(1000, 100 * r.guardados) : 750); if (r.sheriff) add('Sobrevivir al sheriff', 400);

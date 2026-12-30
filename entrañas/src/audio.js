@@ -1,3 +1,4 @@
+import { later } from './util.js';
 import { FOLEY, playFoley } from './foley.js';
 import * as THREE from 'three';
 // Audio 100% procedural (WebAudio) + voz por síntesis del navegador
@@ -6,8 +7,22 @@ export class AudioSys {
   init() {
     // iPad / iPhone: la voz del sistema solo arranca si la primera frase sale de un toque del jugador. Se dice una frase muda aquí (init se llama al pulsar el menú) para dejarla desbloqueada
     if (!this.voiceUnlocked && window.speechSynthesis) { this.voiceUnlocked = true; try { speechSynthesis.getVoices(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'es-ES'; speechSynthesis.speak(u); } catch (e) { } }
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { if (!this.paused) this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // El navegador puede exigir una pulsación de teclado o ratón aunque ya haya mando.
+    if (C.state === 'suspended') {
+      const hint = document.getElementById('padAudio');
+      const unlock = () => !this.paused && C.resume().catch(() => {});
+      const ready = () => {
+        if (C.state !== 'running') return;
+        hint.hidden = true;
+        for (const ev of ['pointerdown', 'keydown']) removeEventListener(ev, unlock);
+        C.removeEventListener('statechange', ready);
+      };
+      for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, unlock);
+      C.addEventListener('statechange', ready);
+      later(() => { if (C.state === 'suspended') hint.hidden = false; }, 800);
+    }
     this.master = C.createGain(); this.master.gain.value = 0.9;
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
     this.master.connect(comp); comp.connect(C.destination);
@@ -96,10 +111,10 @@ export class AudioSys {
     n.connect(f); f.connect(ng); ng.connect(g); n.start(); nodes.push(n, lfo);
     g.gain.setTargetAtTime(0.8, C.currentTime, 2); this.amb = { g, nodes };
   }
-  stopAmbience() { if (!this.amb) return; const a = this.amb; this.amb = null; a.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4); setTimeout(() => a.nodes.forEach(n => { try { n.stop(); } catch (e) { } }), 2000); }
+  stopAmbience() { if (!this.amb) return; const a = this.amb; this.amb = null; a.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4); later(() => a.nodes.forEach(n => { try { n.stop(); } catch (e) { } }), 2000); }
   forestAmbience() { // viento + pájaros para la intro
     if (!this.ready) return () => { }; const stop = this.loop('wind', null, 0.25); let alive = true;
-    const bird = () => { if (!alive) return; const t = this.ctx.currentTime, o = this.out({ x: (Math.random() - 0.5) * 30, y: 6, z: (Math.random() - 0.5) * 30 }, 0.12, 0.3); const f = 2200 + Math.random() * 1800; for (let i = 0; i < 3 + (Math.random() * 3 | 0); i++) this.osc(o, t + i * 0.13, 0.09, { f, f2: f * (0.8 + Math.random() * 0.5), vol: 0.5 }); setTimeout(bird, 1500 + Math.random() * 4000); };
+    const bird = () => { if (!alive) return; const t = this.ctx.currentTime, o = this.out({ x: (Math.random() - 0.5) * 30, y: 6, z: (Math.random() - 0.5) * 30 }, 0.12, 0.3); const f = 2200 + Math.random() * 1800; for (let i = 0; i < 3 + (Math.random() * 3 | 0); i++) this.osc(o, t + i * 0.13, 0.09, { f, f2: f * (0.8 + Math.random() * 0.5), vol: 0.5 }); later(bird, 1500 + Math.random() * 4000); };
     bird(); return () => { alive = false; stop(); };
   }
   // música de tensión: un bajo que late, un zumbido grave y cuerdas disonantes que suben con el peligro (tension: 0 nada, 0.5 te buscan, 1 te cazan)
@@ -113,7 +128,7 @@ export class AudioSys {
       for (const [f, v] of [[622, 0.05], [659, 0.05], [932, 0.035], [988, 0.035], [1397, 0.02]]) { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const og = C.createGain(); og.gain.value = v; o.connect(og); og.connect(tv); o.start(); nodes.push(o); const l = C.createOscillator(); l.frequency.value = 0.11 + Math.random() * 0.2; const lg = C.createGain(); lg.gain.value = f * 0.012; l.connect(lg); lg.connect(o.frequency); l.start(); nodes.push(l); }
       this.mus = { g, hi, nodes }; }
     const m = this.mus, t = C.currentTime; m.g.gain.setTargetAtTime(Math.min(1, k * 1.4) * 0.55, t, 0.3); m.hi.gain.setTargetAtTime(Math.max(0, k - 0.35) * 1.1, t, 0.4);
-    if (k < 0.01 && this.tension === 0) { const nodes = m.nodes; this.mus = null; m.g.gain.setTargetAtTime(0, t, 0.2); setTimeout(() => nodes.forEach(n => { try { n.stop(); } catch (e) { } }), 1500); return; }
+    if (k < 0.01 && this.tension === 0) { const nodes = m.nodes; this.mus = null; m.g.gain.setTargetAtTime(0, t, 0.2); later(() => nodes.forEach(n => { try { n.stop(); } catch (e) { } }), 1500); return; }
     // percusión: bombo grave a 124 pulsos (a 96 si solo te buscan), con golpe seco a contratiempo cuando te cazan
     this.beatT -= dt; if (this.beatT <= 0 && k > 0.15) { const bpm = k > 0.7 ? 124 : 96; this.beatT += 60 / bpm / 2; if (this.beatT < 0) this.beatT = 0; const b = this.beat++ % 8, o = this.out(null, 1, 0.25), tt = t + 0.02;
       if (b % 2 === 0) { this.osc(o, tt, 0.22, { f: b === 0 ? 62 : 54, f2: 30, vol: (b === 0 ? 0.95 : 0.6) * k, a: 0.002 }); this.nz(o, tt, 0.04, { type: 'lowpass', f: 300, vol: 0.4 * k, a: 0.001 }); }
@@ -142,23 +157,69 @@ export class AudioSys {
   /* frases grabadas de Dani (assets/voz, índice por texto); si una frase no tiene audio se usa la voz del navegador */
   static key(t) { return t.replace(/\([^)]*\)/g, '').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]/g, ''); }
   loadLines() { if (!this.linesP) this.linesP = Promise.all(['index', 'giro'].map(f => fetch('assets/voz/' + f + '.json').then(r => r.json()).catch(() => ({})))).then(([a, b]) => { this.lines = { ...a, ...b }; }); return this.linesP; }   /* giro.json: frases con id propio (giro_NN, sheriff_NN), ver tools/voces-giro.mjs */
-  speak(text, { whisper = false, rate = 1.05, pitch = 1.0, voz } = {}) {
+  pause(on) {
+    this.paused = on;
+    if (on) {
+      this.ctx?.suspend().catch(() => {});
+      this.cur?.pause();
+      if (this.synthVoice) window.speechSynthesis?.pause();
+    } else {
+      this.ctx?.resume().catch(() => {});
+      if (this.cur) this.playLine(this.cur);
+      if (this.synthVoice) window.speechSynthesis?.resume();
+    }
+  }
+  playLine(a) {
+    a.play().catch(err => {
+      // pause() durante la carga cancela play(), no la frase.
+      if (this.cur === a && err.name !== 'AbortError') a.onerror();
+    });
+  }
+  speak(text, { whisper = false, rate = 1.05, pitch = 1.0, voz, clip } = {}) {
     return new Promise(res => {
-      const est = 900 + text.length * 62; let done = false; const fin = () => { if (!done) { done = true; if (this.curFin === fin) { this.curFin = null; this.cur = null; } res(); } };
-      const id = this.voiceOn && this.voz && this.lines && this.lines[AudioSys.key(text)];
-      const synth = () => { if (!this.voiceOn || !window.speechSynthesis) { setTimeout(fin, est); return; }
+      const est = 900 + text.length * 62, timers = [];
+      const timeout = (fn, ms) => timers.push(later(fn, ms));
+      let done = false;
+      const fin = () => {
+        if (done) return;
+        done = true;
+        for (const cancel of timers) cancel();
+        if (this.curFin === fin) { this.curFin = null; this.cur = null; this.synthVoice = false; }
+        res();
+      };
+      this.curFin = fin;
+      const id = this.voiceOn && this.voz && (clip || this.lines?.[AudioSys.key(text)]);
+      // En las tomas de la sima, conservar subtítulos a ritmo de lectura
+      // hasta que se instale el mp3; nunca cambiar de actor a mitad del vídeo.
+      const synth = () => {
+        if(clip && (this.voz || !this.voiceOn)){
+          timeout(fin,est);return;
+        }
+        if (!this.voiceOn || !window.speechSynthesis) { timeout(fin, est); return; }
       try {
         const u = new SpeechSynthesisUtterance(text.replace(/[¡¿«»*]/g, '')); u.lang = 'es-ES'; u.rate = rate; u.pitch = pitch; u.volume = whisper ? 0.45 : 1;
         const v = speechSynthesis.getVoices().filter(v => v.lang.startsWith('es')); const pick = v.find(v => /Pablo|Alvaro|Álvaro|Jorge|male|Raul|Raúl|Diego|Juan|Carlos|Reed|Eddy|Rocko/i.test(v.name)) || v.find(v => v.lang === 'es-ES') || v[0]; if (pick) u.voice = pick;
-        let started = false; u.onstart = () => started = true; u.onend = fin; u.onerror = fin; speechSynthesis.speak(u);
-        setTimeout(() => { if (!started) fin(); }, est); setTimeout(fin, est * 2.2 + 2500);
-      } catch (e) { setTimeout(fin, est); } };
+        let started = false; u.onstart = () => started = true; u.onend = fin; u.onerror = fin; this.synthVoice = true; speechSynthesis.speak(u);
+        timeout(() => { if (!started) fin(); }, est); timeout(fin, est * 2.2 + 2500);
+      } catch (e) { timeout(fin, est); } };
       /* frase grabada; si el fichero aún no existe (frases nuevas pendientes de grabar) se dice con la voz del navegador, como las que no tienen id */
-      if (id) { const a = new Audio('assets/voz/' + (voz || this.voz) + '/' + id + '.mp3'); let fb = false; const fall = () => { if (fb || done) return; fb = true; if (this.cur === a) { this.cur = null; this.curFin = null; } synth(); }; a.volume = whisper ? 0.85 : 1; this.cur = a; this.curFin = fin; a.onended = fin; a.onerror = fall; a.play().catch(fall); setTimeout(fin, est * 2.5 + 6000); return; }
+      if (id) {
+        const a = this.cur = new Audio('assets/voz/' + (voz || this.voz) + '/' + id + '.mp3');
+        a.volume = whisper ? 0.85 : 1;
+        a.onended = fin;
+        a.onerror = () => {
+          if (done || this.cur !== a) return;
+          this.cur = null;
+          if (this.paused) timeout(synth, 0); else synth();
+        };
+        if (!this.paused) this.playLine(a);
+        timeout(fin, est * 2.5 + 6000);
+        return;
+      }
       synth();
     });
   }
-  hush() { try { speechSynthesis.cancel(); } catch (e) { } if (this.cur) { try { this.cur.pause(); } catch (e) { } const f = this.curFin; if (f) f(); } }
+  hush() { try { speechSynthesis.cancel(); } catch (e) { } if (this.curFin && !this.cur) this.curFin(); if (this.cur) { try { this.cur.pause(); } catch (e) { } const f = this.curFin; if (f) f(); } }
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -178,6 +239,17 @@ const SFX = {
   stepbone(A, o, t, p, R) { A.nz(o, t, 0.06, { type: 'highpass', f: 2500, vol: 0.6 }); A.osc(o, t, 0.05, { type: 'square', f: 700 + R() * 600, vol: 0.12 }); A.nz(o, t + 0.04, 0.08, { f: 1500, vol: 0.3 }); },
   bell(A, o, t, p, R) { for (const f of [2637, 3520, 4186, 5274]) A.osc(o, t + R() * 0.03, 0.5 + R() * 0.3, { f: f * (0.99 + R() * 0.02), vol: 0.13 }); },
   rattle(A, o, t, p, R) { for (let i = 0; i < 3; i++) { const d = i * 0.05 + R() * 0.03; A.osc(o, t + d, 0.09, { type: 'triangle', f: 1100 + R() * 1800, vol: 0.14 }); A.nz(o, t + d, 0.04, { type: 'highpass', f: 4000, vol: 0.15 }); } },
+  shutter(A,o,t,p,R){
+    // Deslizamiento de la tranca y resonancia de las hojas a ambos lados de la sima.
+    for(const [delay,gain] of [[0,1],[.19,.33],[.41,.14]]){
+      const start=t+delay;
+      A.nz(o,start,.21,{f:515*p,q:2.1,vol:.19*gain,a:.055});
+      A.nz(o,start+.13,.066,{f:1180*p,vol:.32*gain});
+      for(const f of [96,153,227,398]){
+        A.osc(o,start+.13,.42,{f:f*p,f2:f*p*.96,vol:gain*54/f,a:.002});
+      }
+    }
+  },
   clack(A, o, t, p, R) { A.osc(o, t, 0.05, { type: 'square', f: 1900, vol: 0.12 }); A.nz(o, t, 0.04, { f: 2600, q: 3, vol: 0.5 }); A.osc(o, t + 0.07, 0.04, { type: 'square', f: 1700, vol: 0.07 }); },
   drip(A, o, t, p, R) { const f = 900 + R() * 1400; A.osc(o, t, 0.09, { f, f2: f * 1.8, vol: 0.3 }); },
   click(A, o, t, p, R) { if (A.sample(o, t, 'chasquidos', { rate: p, vol: 1 })) return; const n = 3 + (R() * 6 | 0), gap = 0.05 + R() * 0.06; for (let i = 0; i < n; i++) { A.nz(o, t + i * gap, 0.012, { type: 'bandpass', f: 2400 * p + R() * 500, q: 6, vol: 0.9, a: 0.001 }); A.osc(o, t + i * gap, 0.01, { f: 1500 * p, vol: 0.25, a: 0.001 }); } },
@@ -252,6 +324,27 @@ const SFX = {
   static1(A, o, t) { A.nz(o, t, 0.4, { type: 'highpass', f: 2000, vol: 0.5, a: 0.01 }); },
   pain(A, o, t, p, R) { if (A.sample(o, t, 'reaccion', { vol: 1.3 })) return; SFX.screech(A, o, t, 1.4, R); },
   murmur(A, o, t, p, R) { if (A.sample(o, t, 'grunidos_suaves', { rate: p, vol: 0.9 })) return; SFX.breath(A, o, t, p, R); },
+  // Doble inspiración entrecortada; el aire sale vibrando por una garganta
+  // estrecha. Posición y reverberación las resuelve la salida 3D del juego.
+  gasp(A,o,t,p,R) {
+    const k=p*(.94+.12*R()), ex=t+.65+.15*R();
+    A.sample(o,t,'breath',{rate:.86,vol:1.2});
+    A.voice(o,t,.59,{
+      f:[[0,63*k],[.54,104*k],[.78,124*k],[1,78*k]],
+      F:[[[[0,360*k],[.66,620*k],[1,700*k]],3,.66],
+         [[[0,790*k],[.8,1640*k],[1,1250*k]],4,.43]],
+      breath:1.6,rough:33,depth:.94,vol:.16,a:.23,r:.22,jit:.15,sub:.8,drive:3
+    });
+    A.whoosh(o,t,.43,{f:420*k,f2:1680*k,q:1.6,vol:.21,peak:.69});
+    A.whoosh(o,t+.34,.24,{f:640*k,f2:2050*k,q:2,vol:.18,peak:.54});
+    A.voice(o,ex,1.22,{
+      f:[[0,88*k],[.24,109*k],[.63,71*k],[1,49*k]],
+      F:[[[[0,560*k],[.3,720*k],[1,245*k]],3,.86],
+         [[[0,1540*k],[.4,1230*k],[1,690*k]],5,.48]],
+      breath:1.16,rough:21,depth:.94,vol:.31,a:.12,r:.67,jit:.11,sub:.7,drive:2.7
+    });
+    A.whoosh(o,ex,.99,{f:1050*k,f2:440*k,q:1,vol:.37,peak:.34});
+  },
   breath(A, o, t, p, R) { if (A.sample(o, t, ['breath', 'snore'], { rate: 0.7, vol: 2.2 })) return; A.nz(o, t, 0.5, { f: 900, f2: 500, q: 1, vol: 0.25, a: 0.18 }); A.nz(o, t + 0.6, 0.6, { f: 600, f2: 400, q: 1, vol: 0.18, a: 0.2 }); },
   cough(A, o, t) { A.nz(o, t, 0.14, { f: 900, q: 1, vol: 0.8, a: 0.005 }); A.nz(o, t + 0.2, 0.18, { f: 750, q: 1, vol: 0.7, a: 0.005 }); },
 };

@@ -1,4 +1,8 @@
+import { moonKit, households } from './moon-kit.js';
+import { canalHouses } from './moon-houses.js';
+import { city } from './moon-city.js';
 import { circuits, evidence } from './moon-line.js';
+import { carveEye, mirrorBeam, stonework } from './moon-relief.js';
 import { detailMoon } from './moon-detail.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -11,12 +15,13 @@ const PI=Math.PI, V=THREE.Vector3;
 export function buildMoonWorld() {
   const W=makeSpace(), root=W.root=new THREE.Group(), rng=W.rng=mulberry(195004);
   circuits(W);
+  const {place:put,finish}=moonKit(W);
   const slate=mat('rock_wall_10',1,1,{color:0x9dabb1}), basalt=mat('dark_rock_02'),
     paving=mat('dirty_concrete',1,1,{color:0x81929b,roughness:.72}), calcite=mat('concrete_wall_008',1,1,{color:0xc2cec9}),
-    timber=mat('old_wood_floor',1,1,{color:0x98735b}), iron=mat('rusty_metal_02',1,1,{color:0x503d31,metalness:.4}),
+    timber=mat('old_wood_floor',1,1,{color:0xb59172}), iron=mat('rusty_metal_02',1,1,{color:0x503d31,metalness:.4}),
     roof=mat('weathered_plank_siding',1,1,{color:0x414f5d}), black=new THREE.MeshBasicMaterial({color:0x060b11});
   const light=(color,power=1)=>new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(power)});
-  const silver=light(0x9de3ec,1.3), amber=light(0xff9b45,1.55), glint=glowTex();
+  const silver=light(0x9de3ec,.68), amber=light(0xff9b45,1.55), glint=glowTex();
   W.glintMat=new THREE.SpriteMaterial({map:glint,color:0xffe6a1,blending:THREE.AdditiveBlending,depthWrite:false});
   // Estáticos por franja. Nunca una llamada de dibujo por ladrillo.
   const chunks=new Map(), dummy=new THREE.Object3D();
@@ -65,24 +70,36 @@ export function buildMoonWorld() {
       p.setXYZ(i,a*sx*k,b*sy*k,c*sz*k);
     }
     geo.computeVertexNormals();
-    add(geo,rng()>.57?slate:basalt,x,y,d,0,(rng()-.5)*.24);
+    const rockMat=rng()>.57?slate:basalt,yaw=(rng()-.5)*.24;
+    if(d>=31&&d<65&&y===6)return; // abrir el costado sin cambiar la semilla
+    add(geo,rockMat,x,y,d,0,yaw);
   }
-  function wall(x,d,w,b,h=2.9){
-    const col=W.solid(x,d,w,b,h), rows=Math.max(2,Math.round(h/.43));
-    block(basalt,x,h*.49,d,w-.035,h*.98,b-.035);
+  function wall(x,d,w,b,h=2.9,gap=null){
+    // Recortar sólo los tramos longitudinales. Se conserva el mismo número
+    // de tiradas del generador de mampostería a ambos lados del corte.
+    function spans(center,len,emit){
+      if(!gap)return emit(center,len);
+      const lo=center-len/2,hi=center+len/2;
+      for(const [a,b] of [[lo,Math.min(hi,gap[0])],[Math.max(lo,gap[1]),hi]])
+        if(b-a>.01)emit((a+b)/2,b-a);
+    }
+    const rows=Math.max(2,Math.round(h/.43));
+    spans(d,b,(z,l)=>W.solid(x,z,w,l,h));
+    spans(d,b-.035,(z,l)=>block(basalt,x,h*.49,z,w-.035,h*.98,l));
     for(let j=0;j<rows;j++){
       const len=Math.max(w,b), rowH=h/rows;
       for(let pos=0;pos<len-.025;){
         let size=Math.min(.72+rng()*.83,len-pos);
         if(len-pos-size<.3)size=len-pos;
         const a=pos+size/2-len/2;
-        block(rng()>.23?slate:basalt,x+(w>b?a:0),(j+.5)*rowH,d+(b>w?a:0),
-          w>b?size-.013:w+rng()*.04,rowH-.016,b>w?size-.013:b+rng()*.04,0,(rng()-.5)*.024);
+        const stone=rng()>.23?slate:basalt, width=w>b?size-.013:w+rng()*.04;
+        const lenZ=b>w?size-.013:b+rng()*.04,angle=(rng()-.5)*.024;
+        spans(d+(b>w?a:0),lenZ,(z,l)=>block(stone,x+(w>b?a:0),(j+.5)*rowH,z,
+          width,rowH-.016,l,0,angle));
         pos+=size;
       }
     }
-    block(calcite,x,h-.02,d,w+.06,.095,b+.06);
-    return col;
+    spans(d,b+.06,(z,l)=>block(calcite,x,h-.02,z,w+.06,.095,l));
   }
   function arch(x,d,w,h) {
     for(const i of [-1,1]){
@@ -95,28 +112,53 @@ export function buildMoonWorld() {
       const a=(i+.5)*PI/15;
       block(i===7?calcite:slate,x+Math.cos(a)*w*.5,h+Math.sin(a)*w*.5,d,.89,w*.106,1.23,0,0,a);
     }
-    eye(x,h+w*.5,d-.65,.32);
+    if(d<60)eye(x,h+w*.5,d-.65,.32);
   }
-  function lamp(x,y,d){
-    block(iron,x,y,d,.32,.5,.32);block(W.powerAt(d).material,x,y,d-.165,.19,.31,.015);
-    block(iron,x,y+.28,d,.42,.075,.42);W.glow(d,halo(x,y,d-.22,0xffac5b,2.5));
+  // Luz rasante bajo cada farol. Se agrupa por circuito y no atraviesa
+  // paredes ni crea PointLights extra.
+  function pool(x,d,w,b,level){
+    const c=W.powerAt(d);
+    if(!c.pool){
+      c.pool=new THREE.MeshBasicMaterial({map:glint,color:0xff9f50,transparent:true,
+        blending:THREE.AdditiveBlending,opacity:.115,depthWrite:false});
+      W.glow(d,{material:c.pool});
+    }
+    add(new THREE.PlaneGeometry(w,b),c.pool,x,level,d,-PI/2);
+  }
+  function lamp(x,base,d,portable=false){
+    // Los dos GLB tienen el origen en la argolla, no en la base.
+    const s=portable?3.05:3.34;
+    put(portable?'linterna':'farol',x,base+s*(portable?.113:.187),d,s,.19);
+    W.glow(d,halo(x,base+(portable?.15:.23),d-(portable?.102:.18),0xffac5b,portable?.84:1.54,.18));
   }
   // La iluminación del capítulo tiene un conjunto fijo de luces. Los
   // mecanismos animan intensidades, no añaden programas al renderer.
-  root.add(new THREE.HemisphereLight(0xb7dcff,0x44332f,1.29));
-  const key=new THREE.DirectionalLight(0xbde7ff,1.46);key.position.set(6,10,-3);root.add(key);
-  for(const [x,y,d,r,c,p] of [[-2,4,8,16,0x83dcff,26],[4,6,25,22,0xaacfff,52],
-    [0,6,43,32,0x6ab5ff,128],[0,2,60,14,0xffa152,26],[-3,7,80,35,0x99d5ff,160]]) {
+  root.add(new THREE.HemisphereLight(0xb7dcff,0x44332f,.47));
+  const key=new THREE.DirectionalLight(0xbde7ff,.47);key.position.set(6,10,-3);root.add(key);
+  for(const [x,y,d,r,c,p] of [[-2,3.8,8,11,0x83dcff,17],[4,5,25,14,0xaacfff,21],
+    [0,5.6,47.5,15,0x87c9ff,58],[0,2,60,9,0xffa152,12],[-3,6,80,19,0x99d5ff,54]]) {
     const l=new THREE.PointLight(c,p,r,1.7);l.position.set(x,y,-d);root.add(l);W.connect(d,l);
   }
   for(let d=1;d<=96;d+=10) block(paving,0,-.17,d,34,.34,10);
-  block(basalt,0,15,46,44,1,112);
+  block(basalt,0,15,12,44,1,38);
+  block(basalt,0,15,84,44,1,38);
+  block(basalt,0,34,48,110,2,70);
+  const cityTick=city(W);
   // Paredes escalonadas con columnas de basalto, estalactitas y escombros.
   for(const [a,b,x] of [[-4,10,5.6],[10,31,8],[31,65,16],[65,97,13]]){
     for(const side of [-1,1]){
       const u=side*x;
       W.solid(side*(x+3),(a+b)/2,6,b-a);
-      block(basalt,u+side*.65,7,(a+b)/2,1.3,15,b-a);
+      if(a===31){
+        // Hueco entre jambas del mirador, con un pretil más bajo para
+        // poder asomarse a los pisos habitados por debajo del canal.
+        for(const [z,len,h] of [[38,14,1.04],[47.5,5,.64],[57.5,15,1.04]]){
+          block(basalt,u+side*.58,h-10.08,z,1.35,20,len);
+          block(calcite,u+side*.32,h,z,.85,.14,len);
+        }
+        for(let d=31;d<65;d+=3.4)if(Math.abs(d-47.5)>2)
+          block(slate,u+side*.27,.61,d,.66,1.22,.63);
+      }else block(basalt,u+side*.65,7,(a+b)/2,1.3,15,b-a);
       for(let d=a;d<b;d+=1.55){
         rock(u+side*.9,6,d,1.12+rng()*.53,10+rng()*3,1.91);
         for(let i=0;i<4;i++)rock(u-side*rng()*.4,.04,d+rng(),.13+rng()*.34,.12+rng()*.56,.42);
@@ -125,8 +167,9 @@ export function buildMoonWorld() {
   }
   for(let d=0;d<98;d+=2.1){
     const x=rng()*28-14;
-    rock(x,14,d,4.7,1+rng()*2.2,4);
-    add(new THREE.ConeGeometry(.68,2+rng()*5,7),slate,x,12,d,PI);
+    const ceiling=d>=31&&d<65?32:14;
+    rock(x,ceiling,d,4.7,1+rng()*2.2,4);
+    add(new THREE.ConeGeometry(.68,2+rng()*5,7),slate,x,ceiling-2,d,PI);
   }
   for(const [d,opening] of [[-4,0],[10,5.6],[31,8],[65,13],[97,0]]){
     for(const sign of [-1,1]){
@@ -147,22 +190,11 @@ export function buildMoonWorld() {
   eye(.7,1.84,14.46,.52);eye(-.45,1.85,22.96,.5);
   wall(-6.8,21,2.4,1.5,2.75);
   arch(0,31,9,4.15);wall(-6.4,31,3.2,1.18,5);wall(6.4,31,3.2,1.18,5);
-  // Ojos de luz en la piedra, suelo mojado.
-  function oculus(x,y,d,r){
-    for(let i=0;i<32;i++){
-      const a=i*PI/16;
-      block(i%4?slate:calcite,x+r*Math.cos(a),y+r*Math.sin(a),d,.27*r,r*.192,.72,0,0,a);
-    }
-    add(new THREE.TorusGeometry(r*.87,.04,8,72),silver,x,y,d-.04);
-    add(new THREE.CircleGeometry(r*.86,72),black,x,y,d);
-    const crescent=canvasTex(512,512,c=>{
-      c.fillStyle='#bbecff';c.beginPath();c.arc(256,256,245,0,PI*2);c.fill();
-      c.globalCompositeOperation='destination-out';c.beginPath();c.arc(314,220,218,0,PI*2);c.fill();
-    });
-    mesh(new THREE.PlaneGeometry(r*1.54,r*1.54),new THREE.MeshBasicMaterial({map:crescent,transparent:true,opacity:.94}),x,y,d-.13);
-    halo(x,y,d-.25,0x69caff,6*r,.3);
-  }
-  oculus(0,8.35,61,3.65);oculus(0,7.81,95,4.25);
+  // Dintel sobre la cabina y testero del patio: ambas tallas nacen de la roca.
+  block(basalt,0,9.98,65,26,8.84,.93);
+  stonework(add);
+  carveEye(root,8.88,64.5,.87,1831);
+  const receiver=carveEye(root,7.23,96.86,1.08,1950);
   function water(x,d,w,l){
     const m=mat('dirty_concrete',1.8,2.5,{color:0x335369,metalness:.34,roughness:.12,normalScale:new THREE.Vector2(.36,.16)});
     m.normalMap.repeat.set(1.46,6);m.color.setHex(0x456885);
@@ -171,52 +203,72 @@ export function buildMoonWorld() {
     for(let i=0;i<68;i++)block(i%8===0?silver:calcite,x+(rng()-.5)*w*.85,.018,d+(rng()-.5)*l,.04+rng()*.25,.005,.017);
   }
   water(0,45,6,16);water(-10.4,46,6,25);
-  for(const s of [-1,1])wall(s*3.17,45,.48,16,1.23);
+  // Paso de servicio: del lavadero de poniente a la casa de la bobina.
+  // Abrir los dos pretiles también para la IA, el tiro y la línea de visión.
+  const cross=W.crossing;
+  for(const s of [-1,1]){
+    wall(s*3.17,45,.48,16,1.23,[cross.d-cross.half,cross.d+cross.half]);
+    for(const k of [-1,1])block(timber,s*3.24,.015,cross.d+k*.81,.18,.065,.13);
+  }
+  for(let i=0;i<26;i++){
+    const x=(i-12.5)*.28;
+    block(timber,x,.024,cross.d,.269,.048,1.93+.055*Math.sin(i*37),0,0,.009*Math.cos(i));
+    for(const s of [-1,1])block(iron,x,.05,cross.d+s*.76,.027,.008,.027);
+  }
   for(const d of [38,44,50,56]) {
     wall(-9.8,d,5.8,.61,1.26);wall(-6.3,d+1.55,1.45,2,2.46);
     for(let i=0;i<5;i++)block(timber,-10.9,.036,d-1.6+i*.21,4,.06,.2);
   }
-  function house(x,d,w,b,h,lit) {
-    W.solid(x,d,w,b,h+.8);
-    block(slate,x,h*.5,d,w,h,b);
-    // El tejado continúa en un hastial, no flota sobre una caja vacía.
-    const gable=new THREE.CylinderGeometry(1,1,w,3,1);
-    gable.rotateY(Math.PI/2).rotateZ(Math.PI/2).scale(1,.79,b*.58);
-    add(gable,slate,x,h+.37,d);
-    for(const s of [-1,1]){
-      block(roof,x,h+.55,d+s*b*.26,w+.57,.17,b*.61,s*.46);
-      block(timber,x+s*(w/2-.06),h*.5,d-b/2,.16,h,.28);
-      for(let j=0;j<2;j++){
-        const u=x+s*(w*.28+j*.17);
-        block(lit?W.powerAt(d).material:black,u,h*.58,d-b/2-.02,.13,.61,.06);
-      }
+  W.shutters=[];
+  canalHouses(W,{block,add,slate,black,iron,timber,roof});
+  for(const [x,d] of [[-5,36],[6,38],[-4.8,49.5],[5,54],[-5,58],[13.85,50],[4.5,77],[-7,88]]){
+    wall(x,d,1.35,1.27,2.4);
+    // Suspender la argolla delante de la cornisa: desde el suelo la piedra
+    // ocultaba el cristal. Dejar los interruptores libres por debajo.
+    block(timber,x,2.632,d-.476,.131,.121,1.64);
+    for(const z of [d-.23,d+.15])block(iron,x,2.525,z,.153,.252,.071);
+    block(iron,x,2.61,d-1.111,.148,.173,.059);
+    add(new THREE.TorusGeometry(.049,.012,6,16),iron,x,2.5,d-1.111,0,PI/2);
+    lamp(x,1.815,d-1.111);pool(x,d-1.05,3.8,3.5,.034);
+  }
+  // Dos hojas de madera a distintas alturas. Se cierran dejando libre
+  // una rendija horizontal a la altura de los ojos.
+  const slats=[];
+  for(const k of [-1,0,1])slats.push(boxUV(.58,.115,.044,1.32).translate(0,k*.121,0));
+  for(const s of [-1,1])slats.push(boxUV(.055,.35,.03,1.1).translate(.205*s,0,.032));
+  const panels=new THREE.InstancedMesh(mergeGeometries(slats),timber,W.shutters.length*2);
+  root.add(panels);panels.frustumCulled=false;
+  let previous=-1;
+  function shutters(){
+    const dim=W.gaze?.dim||0;
+    if(Math.abs(dim-previous)<.001)return;
+    previous=dim;
+    const slide=THREE.MathUtils.smoothstep(dim,.38,.99);
+    for(const [i,[x,y,z]] of W.shutters.entries())for(let j=0;j<2;j++){
+      const gap=.59-(j?.36:.37)*slide;
+      dummy.position.set(x,y+(j?gap:-gap),z+.16);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+      panels.setMatrixAt(i*2+j,dummy.matrix);
     }
-    block(black,x,.89,d-b/2-.02,1.08,1.79,.05);
-    block(calcite,x,1.9,d-b/2-.025,1.48,.21,.23);
-    for(let i=0;i<5;i++)block(roof,x-.4+i*.2,.75,d-b/2-.061,.167,1.5,.04);
-    block(timber,x,h-.14,d-b/2-.086,w+.28,.2,.26);
-    if(lit)W.glow(d,halo(x+w*.28,h*.58,d-b/2-.13,0xffb76b,1.62,.2));
+    panels.instanceMatrix.needsUpdate=true;
   }
-  for(const [x,d,w,b,h,k] of [[11,36,6,4,3.8,1],[7,43,4,4,3.05,0],[14.9,44,2,5,4,1],
-    [8.6,51,5,4,3.4,1],[13.2,56,4.2,3.6,3,0],[-13.6,35,3.4,3,3.5,1],
-    [-13.7,51.4,3.8,4,4.25,0],[-11,60,7,3.5,3.2,1],[-12.6,65,6,3,5,0],[11.3,64,7.4,3,4.2,0]])house(x,d,w,b,h,k);
-  for(const [x,d] of [[-5,36],[6,38],[-4.8,48],[5,54],[-5,58],[13.85,50],[4.5,77],[-7,88]]){
-    wall(x,d,1.35,1.27,2.4); lamp(x,2.72,d);
-  }
+  shutters();
   // Lavadero de Harlan: la película está en un bote de 16 mm.
-  block(timber,12.25,.78,48.48,2,.15,1);W.solid(12.25,48.48,2,1,.87);
-  for(const x of [11.46,13])block(iron,x,.36,48.48,.11,.73,.77);
-  for(let i=0;i<7;i++) add(new THREE.CylinderGeometry(.113,.079,.04,14),calcite,11.44+(i%4)*.43,.88,48.61-Math.floor(i/4)*.32);
-  W.reel=mesh(new THREE.CylinderGeometry(.21,.21,.105,32),iron,12.65,.954,48.26);
-  W.reelGlow=halo(12.65,1.035,48.26,0xffc889,1.1,.75);
+  put('mesa',12.25,0,48.48,[2.44,1.95,2.34]);W.solid(12.25,48.48,2,1,.87);
+  put('cuenco',11.58,.858,48.68,2.3);
+  put('plato',11.79,.858,48.27,2.17);
+  put('plato',12.16,.858,48.67,1.91);
+  put('cuenco',12.89,.858,48.75,1.86);
+  W.reel=mesh(new THREE.CylinderGeometry(.21,.21,.105,32),iron,12.65,.911,48.26);
+  mesh(new THREE.TorusGeometry(.203,.008,6,36).rotateX(PI/2),calcite,0,.053,0,W.reel);
+  mesh(new THREE.CircleGeometry(.147,32).rotateX(-PI/2),timber,0,.054,0,W.reel);
+  W.reelGlow=halo(12.65,1.055,48.26,0xffc889,.51,.5);
   interact('film',12.65,1,47.78,'Recoger el negativo de Harlan');
   textSign('H. WELLS   /   1950',12.25,.77,47.956,1.44,.19,true);
   // Cabina, bobinas y caja de proyección en el eje del pueblo.
   wall(-9,65,14,1.24,5.6);wall(9,65,14,1.24,5.6);arch(0,64.9,4.36,3.3);
   W.gate=mesh(boxUV(4.05,4.5,.44),iron,0,2.22,65);W.gateBox=W.solid(0,65,4.09,.5,4.5);
-  block(timber,0,.91,60,2.7,.18,1.28);W.solid(0,60,2.7,1.28,1.4);
-  for(const x of [-1.17,1.17])block(iron,x,.44,60,.13,.9,1.2);
-  block(iron,0,1.31,60,1.16,.64,.62); lamp(1,1.31,60);
+  put('mesa',0,0,60,[3.29,2.273,3]);W.solid(0,60,2.7,1.28,1.4);
+  block(iron,0,1.31,60,1.16,.64,.62); lamp(1,1,60,true);
   // Proyector de arrastre mecánico. Pies, ventilación, óptica y manivela excéntrica.
   const brass=mat('rusty_metal_02',.35,.35,{color:0xe9b870,roughness:.48,metalness:.22});
   block(brass,0,1.606,60,1.19,.027,.65);
@@ -282,10 +334,7 @@ export function buildMoonWorld() {
       const a=2*PI*i/12;
       mesh(new THREE.CylinderGeometry(.026,.026,.06,8).rotateX(PI/2),brass,.86*Math.cos(a),.86*Math.sin(a),-.064,pivot);
     }
-    const ray=mesh(new THREE.CylinderGeometry(.26,.64,1,16,1,true),new THREE.MeshBasicMaterial({transparent:true,opacity:.11,color:0xb6f3ff,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),0,0,0);
-    const dest=new V(0,5,-92),dir=dest.clone().sub(pivot.position);
-    ray.scale.y=dir.length();ray.position.copy(pivot.position).lerp(dest,.5);
-    ray.quaternion.setFromUnitVectors(new V(0,1,0),dir.normalize());ray.visible=false;
+    const ray=mirrorBeam(pivot.position,receiver.focus(s));root.add(ray);
     W.mirrors.push({id,pivot,disk,ray});
     halo(x,2,d,0x68dffc,3.5);
     interact(id,x,1.62,d-.69,'Orientar el espejo '+(s<0?'oeste':'este'),3);
@@ -293,11 +342,10 @@ export function buildMoonWorld() {
   }
   for(const x of [-2,2]){
     wall(x,94,1.86,1.12,1.08);
-    block(iron,x,1.31,94,1.4,.51,.89);lamp(x+.5,1.86,94);
+    block(iron,x,1.31,94,1.4,.51,.89);lamp(x+.5,1.565,94,true);
     textSign(x<0?'01  /  COMPUERTA':'02  /  CORREO',x,1.34,93.54,1.24,.31,true);
     interact(x<0?'seal':'send',x,1.3,93.27,x<0?'Circuito 01 · Sellar la brecha':'Circuito 02 · Enviar el móvil',2.45);
   }
-  eye(0,3.1,94,1.11,amber);
   for(const [id,x,d] of [['trampa_flash',2.93,6.6],['trampa_flash',-3.9,32.8],['pilas',-3,3],['bengala',-5,17],['venda',-12,44.9],['spray',6,59],['bengala',-2,68]]){
     const it=interact('luna_'+id+d,x,.31,d,'Recoger '+id);
     it.kind='pickup';it.item=id;it.n=id==='bengala'?2:1;
@@ -321,13 +369,19 @@ export function buildMoonWorld() {
   dust.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
   const flecks=new THREE.Points(dust,new THREE.PointsMaterial({color:0x88cff2,map:glint,size:.088,transparent:true,depthWrite:false,opacity:.48}));
   root.add(flecks);
-  detailMoon(W,{mesh,add,root,block,iron,timber,slate,calcite,silver});
-  evidence(W,{block,mesh,add,root,iron,timber,black,silver,interact,textSign});
+  detailMoon(W,{mesh,add,root,block,iron,timber,slate,calcite,silver,put,lamp});
+  evidence(W,{block,mesh,add,root,iron,timber,black,silver,interact,textSign,put});
+  households(W,put);
+  const showKit=finish();
   for(const {list,m} of chunks.values()){
     const o=mesh(mergeGeometries(list),m,0,0,0);o.receiveShadow=true;o.castShadow=m===slate||m===basalt;
   }
   chunks.clear();
-  W.animate=(dt,t,flags)=>{
+  W.animate=(dt,t,flags,alarm=false,depth=0,camera)=>{
+    showKit(camera);
+    cityTick(dt,t,flags,alarm,depth);
+    panels.visible=depth>2&&depth<95;
+    if(panels.visible)shutters();
     if(W.burst.visible){
       W.burst.material.opacity*=Math.exp(-5.3*dt);
       if(W.burst.material.opacity<.009)W.burst.visible=false;
@@ -340,6 +394,7 @@ export function buildMoonWorld() {
     for(const r of W.reels)if(flags.project)r.rotation.z+=dt*2;
     if(flags.project)W.crank.rotation.x+=dt*3.1;
     W.reel.visible=W.reelGlow.visible=!flags.film;
+    receiver.update(flags,dt);
     for(const {id,pivot,disk,ray} of W.mirrors){
       pivot.rotation.y=THREE.MathUtils.damp(pivot.rotation.y,flags[id]?Math.sign(pivot.position.x)*1.12:0,3,dt);
       disk.material.emissive.setHex(flags[id]?0xc7ffff:0x799aa0);

@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { buildMoonWorld } from './moon-world.js';
+import { makeGaze } from './moon-gaze.js';
 import { makeWatch } from './moon-watch.js';
 import { makeGore } from './gore.js';
 import { itemVisual } from './world.js';
+import { recordings } from './moon-record.js';
+import { reels } from './moon-script.js';
 import { filmStrip } from './moon-film.js';
 
 const $=id=>document.getElementById(id);
 const SAVE='edlt_save';
-const intro='Observa al vigía desde el muro';
+const intro='Pasa sin que te vean · Observa al vigía desde la tapia';
 function objective(f) {
   if(!f.passedBell)return intro;
   if(!f.project)return 'Encuentra la cabina de CANDIL al otro lado del pueblo';
   if(!f.west || !f.east)return 'Orienta los espejos del patio · '+(+!!f.west + +!!f.east)+'/2'+(f.west?' · Falta el este':f.east?' · Falta el oeste':'');
-  return 'Una sola carga · Elige un circuito bajo la luna';
+  return 'Una sola carga · Elige un circuito bajo el ojo de piedra';
 }
 function record(G,arrival=false){
   const P=G.player;
@@ -49,7 +52,7 @@ function pausePanel(G,title,body,options) {
 export function descentTick(G,dt,inp){
   const P=G.player;
   if(P.target?.kind!=='descent' || !P.alive || G.selfie || G.carry || G.build ||
-    G.enemies.hunting || G.inv.isOpen || !inp.keys.KeyE){
+    G.enemies.hunting || G.inv.isOpen || !(inp.keys.KeyE || G.pad.use)){
     G.descent=0;return;
   }
   G.descent=(G.descent||0)+dt;
@@ -114,7 +117,7 @@ export async function enterMoon(G,load=null,direct=false) {
   G.world.tv.stop?.();G.updaters.clear();G.updaters.add(G.scoreTick);G.twist=null;
   G.vlogQ=[];G.decoys=[];G.traps=[];G.skip=false;G.cine=false;G.fxBusy=false;
   scene.clear();scene.add(G.camera,G.fxLight,W.root);G.fxLight.intensity=0;
-  scene.background=new THREE.Color(0x07121d);scene.fog=new THREE.FogExp2(0x0a1927,.043);
+  scene.background=new THREE.Color(0x07121d);scene.fog=new THREE.FogExp2(0x060e19,.048);
   G.world=W;W.scene=scene;G.enemies=E;P.changeWorld(W);G.gore=makeGore(G);
   G.post.setScene(scene);G.post.u.uFade.value=1;G.post.u.uGlitch.value=0;
   if(load){
@@ -144,34 +147,68 @@ export async function enterMoon(G,load=null,direct=false) {
   const M=G.moon={time:f.passedBell?10:0,rang:!!f.passedBell,stopped:!!f.passedBell};
   M.save=()=>write(G,record(G));
   M.interact=it=>actions(G,it);
-  W.update=(dt,t)=>W.animate(dt,t,f);
-  M.tick=(dt)=>lesson(G,M,W,dt);
+  W.update=(dt,t)=>W.animate(dt,t,f,(E.hunting||E.alarm)&&!W.cutAt(P.pos.z),-P.pos.z,G.camera);
+  makeGaze(G,M,W,E);
+  recordings(G,M);
+  M.tick=dt=>{M.gaze.update(dt);lesson(G,M,W,dt);M.recordTick(dt);};
   G.entering=false;G.setObjective(objective(f));
   $('toast').replaceChildren();$('guide').textContent='';$('guide').dataset.action='';
   $('subs').style.opacity=0;$('hud').firstElementChild.textContent='EXPOSICIÓN';
   $('heard').textContent='TE HAN VISTO';
-  $('pause').querySelector('.keys').textContent='LOS QUE MIRAN · No oyen. Usa las palancas amarillas para apagar las luces. El destello los ciega 4 s. '+(G.touch?'Coloca las trampas desde la mochila.':'T: trampas · R: girar · Clic: colocar · Esc: guardar');
+  $('moonStealth').textContent='SIGILO · No oyen. Si se llena la barra te persiguen. Rompe la línea de visión y cambia de escondite. Dos golpes de postigo: apaga tu luz y no te muevas hasta que se abran. Destello: 4 s. Bonus por pasar sin matar y sin ser visto.';
+  $('pause').querySelector('.keys').textContent=G.touch?'SELFIE: grabar a cubierto.':'V: selfie · T: trampas · Esc: guardar';
   document.body.classList.add('luna');$('pause').classList.add('hide');
-  if(G.test)moonShortcuts(G);
+  const auto=document.createElement('button');auto.className='btn';auto.id='moonAuto';
+  const label=()=>auto.textContent='Selfies: '+(M.auto?'automáticos':'solo a mano');
+  auto.onclick=()=>{M.auto=!M.auto;f.manualVideos=!M.auto;label();};
+  label();
+  if(G.test)moonShortcuts(G,auto);
+  else $('bres').parentElement.insertBefore(auto,$('bres'));
   G.startPlay(false);A.setReverb(.38);
   if(!load)G.toast('LOS QUE MIRAN  ·  La segunda sima');
 }
 
-function moonShortcuts(G){
+function moonShortcuts(G,auto){
   const bar=$('tpbar');bar.replaceChildren();
   const title=document.createElement('div');title.textContent='PRUEBA · LOS QUE MIRAN';bar.append(title);
-  for(const [title,x,d] of [['Escalera',0,0],['Banco',-1.6,3.15],['Muro',-3,11],['Pueblo',0,32],['Luz del pueblo',-5,33.6],['Lavadero',-9.76,41.64],['Negativo',12.4,46],['Proyector',0,57.6],['Luz del patio',-3.14,62.53],['Patio',-1,67],['Oeste',-10.4,74],['Este',10.4,81],['Final',-2,91.6]]){
+  for(const [title,x,d] of [['Escalera',0,0],['Banco',-1.6,3.15],['Muro',-3,11],['Pueblo',0,32],['Mirador',-14.6,47.5],['Postigos',-14.6,47.5],['Luz del pueblo',-5,33.6],['Lavadero',-9.76,41.64],['Negativo',12.4,46],['Proyector',0,57.6],['Luz del patio',-3.14,62.53],['Patio',-1,67],['Oeste',-10.4,74],['Este',10.4,81],['Final',-2,91.6]]){
     const b=document.createElement('button');b.className='btn';b.textContent=title;
     b.onclick=()=>{
       if(d>7)G.flags.passedBell=true;
       if(d>61)G.flags.project=true;
       if(d>90)G.flags.west=G.flags.east=true;
-      G.setObjective(objective(G.flags));G.tp(x,-d,0);
+      G.moon.deferAuto();G.setObjective(objective(G.flags));G.tp(x,-d,title==='Mirador'?Math.PI/2:0);
+      if(title==='Postigos'){
+        G.player.yaw=Math.PI/2;G.player.pitch=-.044;
+        G.moon.gaze.demo();
+      }
       if(title==='Banco'||title==='Lavadero')G.player.pitch=-.37;
       G.player.vel.set(0,0,0);
       $('bres').click();
     };bar.append(b);
   }
+  const damage=document.createElement('button');damage.className='btn';
+  function paintDamage(){
+    const mode=G.moon.liveDamage?'DAÑO REAL':'INMORTAL';
+    damage.textContent='Prueba: '+mode;$('testtag').textContent='PRUEBA · '+mode;
+  }
+  damage.onclick=()=>{G.moon.liveDamage=!G.moon.liveDamage;paintDamage();};
+  paintDamage();bar.append(damage);
+  bar.append(auto);
+  const preview=document.createElement('select');preview.className='btn';
+  preview.add(new Option('Probar selfie…',''));
+  reels.forEach((v,i)=>preview.add(new Option((i+1)+' · '+v.title,v.id)));
+  preview.onchange=()=>{
+    if(!preview.value)return;
+    const id=preview.value,index=preview.selectedIndex-1;preview.value='';
+    // Ensayar la toma con su fondo real, sin avanzar los objetivos.
+    const [x,d]=[[0,0],[2,17],[-14.6,47.5],[-10,46.8],[12.4,46],[0,57.6],[-10.4,74],[-2,91.6]][index];
+    const P=G.player,home=P.pos.clone(),yaw=P.yaw,pitch=P.pitch;
+    $('bres').click();
+    G.tp(x,-d,0);
+    G.vlog(id,true).finally(()=>{G.moon.deferAuto();P.pos.copy(home);P.yaw=yaw;P.pitch=pitch;});
+  };
+  bar.append(preview);
 }
 function lesson(G,M,W,dt){
   const A=G.audio,P=G.player,E=G.enemies,f=G.flags;
@@ -188,20 +225,42 @@ function lesson(G,M,W,dt){
     f.passedBell=true;G.setObjective(objective(f));
     G.toast('No oyen. Ocúltate tras la piedra. La oscuridad no basta.');
   }
+  if(d>=31&&d<65&&!f.citySeen){
+    f.citySeen=true;M.vista=5;
+    G.toast('Distrito de los lavaderos · Escóndete para evitar que avisen a la otra orilla.');
+  }
+  M.vista=Math.max(0,(M.vista||0)-dt);
   let msg='';
-  if(!f.passedBell)msg=t<2.8?'La campana cae. No reacciona.':'Sus ojos siguen el reflejo.';
-  else if(d<9)msg=G.touch?'Toca AGACHAR para ocultarte tras el muro':'[C] Agáchate detrás del muro';
+  if(!f.passedBell)msg=t<2.8?'No oye la campana.':'Sigue el reflejo. Si se llena la barra, te perseguirá.';
+  else if(d<9 && !P.crouch)msg=G.pad.active?'[○] Agáchate detrás del muro':G.touch?'Toca AGACHAR para ocultarte tras el muro':'[C] Agáchate detrás del muro';
+  else if(M.vista)msg='Mira a la izquierda, al otro lado de los lavaderos.';
   else if(d<29 && !f.moonHint && d>14){f.moonHint=true;G.toast('Linterna a los ojos de cerca: solo ganarás unos segundos.');}
   else if(d>31 && d<62 && !f.villageHint){
-    f.villageHint=true;G.toast('Lavaderos a la izquierda · Casas a la derecha · Cabina bajo la luna');
+    f.villageHint=true;G.toast('Apaga las luces para cortar los avisos. Busca la cabina bajo el ojo de piedra.');
   }
   if(f.passedBell && W.cutAt(P.pos.z) && !msg)msg='Sin luz · A corta distancia aún te ven';
   if(P.target)msg='';
-  if(E.hunting && P.target?.sector===undefined)msg='Rompe la línea de visión';
-  else if(E.exposure>.19)msg='Te están mirando';
-  else if(E.alarm)msg='Están buscando';
+  const level=E.light(),selfLight=P.flashOn||P.torchOn||P.nv||P.lighterOn;
+  const phase=E.hunting?'hunt':E.watched?'seen':E.alarm?'search':'safe';
+  if(E.striking)msg='¡Retrocede!';
+  else if(E.hunting)msg='Corre tras una esquina. No te quedes ahí.';
+  else if(E.watched)msg=selfLight?'Apaga tu luz y ponte a cubierto.':'Agáchate tras piedra o sal de su vista.';
+  else if(E.alarm)msg='Te buscan. Cambia de escondite sin que te vean.';
+  else if(M.phase==='search'||M.phase==='hunt')G.toast('Has despistado a la patrulla.');
+  M.phase=phase;
+  const visibility=level==='sombra'?'PENUMBRA':level==='expuesto'?'ILUMINADO':level==='luz'?'LUZ PROPIA':'OCULTO';
+  const hud=$('hud').firstElementChild;
+  const gaze=M.gaze,closing=gaze.phase==='warning',open=gaze.phase==='open';
+  if(closing)msg='Se cierran los postigos. Apaga tu luz y quédate quieto.';
+  if(open)msg=!gaze.visible?'A cubierto. Espera.':gaze.light?'Apaga tu luz. Te están viendo.':
+    gaze.level>.03?'¡No te muevas!':'Puedes mirar. No des un paso.';
+  const status=closing?'POSTIGOS':open?'TE MIRAN':E.hunting?'PERSECUCIÓN':E.watched?'TE VEN':E.alarm?'RASTREO':visibility;
+  if(hud.textContent!==status)hud.textContent=status;
+  if(document.body.dataset.sight!==phase)document.body.dataset.sight=phase;
+  if(open || closing)document.body.dataset.sight=gaze.level>.5?'hunt':'seen';
+  if(!msg && !M.auto && !P.target && M.available())msg=G.pad.active?'[R3] Grabar vídeo':G.touch?'SELFIE · Puedes grabar':'[V] Grabar vídeo';
   $('guide').textContent=msg;
-  $('noise').firstChild.style.width=Math.round(E.exposure*100)+'%';
+  $('noise').firstChild.style.width=Math.round((open?gaze.level:E.exposure)*100)+'%';
   $('heard').style.opacity=E.hunting?1:0;
 }
 function actions(G,it){
@@ -269,6 +328,8 @@ function actions(G,it){
 
 export function moonEnd(kind,G){
   const f=G.flags;
+  if(G.moon&&kind==='muerte')return ['OTRO DESAPARECIDO',
+    'Una luz recorre los balcones del distrito. Cuando se enciende la última, las patrullas vuelven a sus puestos. Al otro lado de la sima, la ciudad sigue con su día.\n\nLa próxima vez, rompe la línea de visión y cambia de escondite antes de que registren el primero.'];
   if(kind==='oscuras'){
     const fate=G.player.bites
       ? 'Un vigía descubre la mordedura en tu brazo. Te encierran en la enfermería. Antes de irse, te ata un cordel a la muñeca.'

@@ -83,5 +83,11 @@ export function patrol(A,pos) {
   horn.connect(lp).connect(amp).connect(out);
   echo.delayTime.value=.142;gain.gain.value=.29; amp.connect(echo).connect(gain).connect(out);
   horn.start(t); horn.stop(t+12.1);
-  return ()=>out.gain.setTargetAtTime(0,c.currentTime,.042);
+  // La sirena se aleja al hablar. El motor queda al ralentí hasta que
+  // se tapa el boquete (o se cancela la emboscada).
+  const motor=c.createOscillator(), idle=c.createGain();
+  motor.type='triangle'; motor.frequency.value=73;
+  idle.gain.setValueAtTime(0,t); idle.gain.linearRampToValueAtTime(.085,t+4);
+  motor.connect(idle).connect(out); motor.start(t);
+  return ()=>{ out.gain.setTargetAtTime(0,c.currentTime,.025); motor.stop(c.currentTime+.15); };
 }

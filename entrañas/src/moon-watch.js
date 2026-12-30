@@ -1,105 +1,10 @@
 import * as THREE from 'three';
-import { mat, glowTex } from './assets.js';
+import { watcher, BLUE, BLACK } from './moon-actor.js';
 
-const V=THREE.Vector3, damp=THREE.MathUtils.damp, PI=Math.PI;
+const V=THREE.Vector3, PI=Math.PI;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const at=(x,d)=>new V(x,0,-d);
-
-// Máscara de hueso pulido y manto de tiras. Los ojos son geometría con
-// prueba de profundidad, nunca iconos que delaten al guardián tras un muro.
-function watcher(root,variant){
-  const g=new THREE.Group(), spine=new THREE.Group(), head=new THREE.Group();
-  root.add(g);g.add(spine);spine.add(head);head.position.set(0,1.81,.08);
-  const robe=mat('denim_fabric_03',1,1,{color:[0x384657,0x48433a,0x39464c][variant],side:THREE.DoubleSide});
-  const bone=mat('worn_plaster_wall',.16,.19,{color:0xe9e5d7,roughness:.72});
-  const bindings=mat('weathered_plank_siding',.37,.28,{color:0x654632});
-  const black=new THREE.MeshStandardMaterial({color:0x06080c,roughness:.32});
-  const shade=new THREE.Mesh(new THREE.PlaneGeometry(1.84,1.24),new THREE.MeshBasicMaterial({map:glowTex(),color:0x000104,opacity:.93,transparent:true,depthWrite:false}));
-  root.add(shade);shade.rotation.x=-PI/2;
-  const eye=new THREE.MeshBasicMaterial({color:0xc2faff});
-  function add(parent,geo,m,x,y,z){
-    const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);return o;
-  }
-  function oval(parent,m,x,y,z,sx,sy,sz) {
-    const o=add(parent,new THREE.SphereGeometry(1,16,11),m,x,y,z);o.scale.set(sx,sy,sz);return o;
-  }
-  const arms=[],legs=[];
-  const braid=mat('rusty_metal_02',.3,.27,{color:0xd19a64,metalness:.29});
-  // Capucha estriada, collar de láminas y manto irregular sobre los hombros.
-  const shroud=new THREE.CylinderGeometry(.169,.432,.49,42,6,true);
-  const hv=shroud.attributes.position;
-  for(let i=0;i<hv.count;i++){
-    const a=Math.atan2(hv.getX(i),hv.getZ(i)),f=1+.086*Math.sin(13*a);
-    hv.setXYZ(i,hv.getX(i)*f,hv.getY(i)+.08*Math.sin(3*a),hv.getZ(i)*f*.69);
-  }
-  shroud.computeVertexNormals();add(spine,shroud,robe,0,1.52,0);
-  for(let i=0;i<3;i++) {
-    const chain=add(spine,new THREE.TorusGeometry(.267+.022*i,.009,5,30),braid,0,1.55-.044*i,.024);
-    chain.rotation.x=1.14;chain.scale.y=.91;
-  }
-  oval(spine,robe,0,1.22,0,.32,.49,.221);
-  oval(spine,robe,0,1.49,-.05,.43,.224,.254);
-  oval(head,robe,0,.023,-.035,.243,.319,.228);
-  oval(head,bone,0,-.015,.082,.189,.251,.151);
-  oval(head,black,0,-.119,.223,.022,.061,.011);
-  for(const s of [-1,1]){
-    const x=s*.083;
-    const ring=add(head,new THREE.TorusGeometry(.078,.008,6,26),braid,x,.019,.225);
-    ring.rotation.y=.23*s;
-    for(let i=0;i<4;i++){
-      const ray=add(head,new THREE.ConeGeometry(.012,.115,6),braid,s*(.122+i*.024),.126-i*.039,.189-i*.017);
-      ray.rotation.z=-s*(.47+.31*i);
-    }
-    oval(head,black,x,.016,.214,.086,.073,.035).rotation.z=s*.2;
-    oval(head,eye,x,.024,.241,.052,.049,.015);
-    oval(head,black,x,.024,.255,.011,.035,.01);
-    const arm=new THREE.Group(),fore=new THREE.Group(),leg=new THREE.Group();
-    arm.position.set(s*.342,1.517,0);spine.add(arm);arm.add(fore);fore.position.y=-.431;
-    oval(arm,robe,0,-.18,0,.118,.307,.139);
-    add(fore,new THREE.CylinderGeometry(.076,.047,.46,10),bone,0,-.204,0);
-    add(fore,new THREE.CylinderGeometry(.065,.059,.096,10),bindings,0,-.365,0);
-    oval(fore,bone,0,-.475,.018,.048,.095,.073);
-    for(let i=0;i<4;i++)oval(fore,bone,0,-.57+Math.abs(i-1.6)*.012,(i-1)*.031,.02,.092,.018).rotation.z=-s*.18;
-    leg.position.set(s*.151,.91,0);g.add(leg);
-    oval(leg,robe,0,-.405,0,.107,.48,.126);
-    oval(leg,bindings,0,-.832,.05,.101,.082,.19);
-    arms.push({arm,fore,s});legs.push({leg,s});
-  }
-  const mantle=new THREE.CylinderGeometry(.265,.425,1.09,36,6,true);
-  const p=mantle.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const a=Math.atan2(p.getX(i),p.getZ(i)),f=1+.088*Math.cos(12*a);
-    p.setXYZ(i,p.getX(i)*f,p.getY(i)+(p.getY(i)<-.48?.09*Math.sin(7*a):0),p.getZ(i)*.78*f);
-  }
-  mantle.computeVertexNormals();add(spine,mantle,robe,0,.98,-.055);
-  add(spine,new THREE.TorusGeometry(.29,.034,6,26),bindings,0,1.16,-.02).rotation.x=PI/2;
-  const badge=add(spine,new THREE.TorusGeometry(.087,.012,6,24),bone,0,1.37,.249);
-  badge.scale.y=.57;
-  if(variant===2) add(head,new THREE.TorusGeometry(.292,.021,7,30),bindings,0,.081,-.18);
-  let stride=0, fall=0,gesture=0;
-  return {g,pose(e,t,dt,step){
-    const panic=e.state==='hunt', dead=e.state==='dead', blind=e.blind>0;
-    stride+=step*6;
-    gesture=damp(gesture,blind||e.signal>0||e.detect>.12||e.bite>.62?1:0,9,dt);
-    if(dead)fall=Math.min(1,fall+dt*1.94);
-    shade.position.copy(e.pos).setY(.038);
-    g.position.copy(e.pos);g.position.y=.23*fall;
-    g.rotation.set(-fall*1.56,e.yaw,0,'YXZ');
-    spine.position.y=.018*Math.sin(t*2.7)+Math.abs(Math.sin(stride))*.037;
-    spine.rotation.x=blind?-.3:panic?.21:.07;
-    head.rotation.x=(blind?-.24:.085)+.054*Math.sin(t*2);
-    head.rotation.y=e.look;
-    eye.color.setHex(dead||blind?0x101215:panic?0xff6532:e.detect>.14?0xffce81:0xb9f9ff);
-    for(const {leg,s} of legs)leg.rotation.x=s*Math.sin(stride)*(panic?.52:.32);
-    for(const {arm,fore,s} of arms){
-      arm.rotation.z=s*(.129+.06*Math.sin(t*1.8+s)+.28*gesture);
-      arm.rotation.x=-s*.25*Math.sin(stride)-.31*gesture;
-      fore.rotation.x=-.19-.11*Math.sin(t*2+s)-gesture*(blind?1.99:1.55);
-      fore.rotation.z=-s*gesture*.72;
-    }
-  }};
-}
 
 export function makeWatch(G,W) {
   const P=G.player,A=G.audio;
@@ -107,12 +12,13 @@ export function makeWatch(G,W) {
   // Solape en la entrada al pueblo: el segundo vigía puede presenciar
   // una baja o encontrar al compañero al hacer la ronda.
   const routes=[[[1,12],[5.3,12],[5.3,17],[-2,17],[-3.4,22],[-4.7,25],[1.6,29.3],[1,35.6],[-3,33.4],[2,28.5],[-3.4,22]],
-    [[-4.9,40],[-4.9,52],[.3,56.5],[5,46],[4.5,35],[0,34],[-9,40]],
+    [[-4.9,40],[-4.9,47.5],[5,47.5],[-4.9,47.5],[-4.9,52],[.3,56.5],[5,46],[4.5,35],[0,34],[-9,40]],
     [[-4,75],[-9,72],[1,78],[7,81],[3,89],[-6,90],[-5,84]]];
   for(let i=0;i<routes.length;i++){
+    const type=i===0?BLUE:BLACK;
     const route=routes[i].map(([x,d])=>at(x,d));
     const e={id:'vigia'+i,pos:route[0].clone(),yaw:0,look:0,state:'patrol',route,cursor:1,
-      detect:0,blind:0,immune:0,bite:0,signal:0,last:new V(),hp:100,path:[],seen:new Set(),actor:watcher(W.root,i),
+      detect:0,blind:0,immune:0,bite:0,signal:0,last:new V(),type,hp:type.hp,path:[],seen:new Set(),actor:watcher(W.root,type),
       pathTime:0,wait:0,foot:0,search:0,signalSent:false};
     e.actor.pose(e,0,0,0);E.list.push(e);
   }
@@ -124,6 +30,7 @@ export function makeWatch(G,W) {
   };
   const revealed=()=>P.flashOn || P.torchOn || W.sunStripe(P.pos.x,P.pos.z);
   const shaded=()=>W.cutAt(P.pos.z) && !revealed() && !P.nv && !P.lighterOn;
+  E.light=()=>revealed()?'expuesto':P.nv||P.lighterOn?'luz':shaded()?'sombra':'normal';
   const exposed=e=>{
     const range=revealed()?24:P.nv||P.lighterOn?16:shaded()?8:14;
     return [P.eyeCur,P.eyeCur*.69,P.eyeCur*.51].some(y=>observes(e,P.pos,y,range));
@@ -138,30 +45,50 @@ export function makeWatch(G,W) {
     });
   };
   const investigate=(e,pos)=>{
-    e.state='search';e.search=7;e.last.copy(pos);e.pathTime=0;e.detect=.28;e.wait=0;
+    const lost=e.state==='hunt';
+    e.state='search';e.search=lost?10:7;e.last.copy(pos);e.pathTime=0;e.detect=lost?.64:.23;e.wait=0;
+  };
+  E.signalStreet=pos=>{
+    const patrol=E.list.filter(e=>e.hp>0 && !e.blind && e.state==='patrol' &&
+      e.pos.z>-65 && distance(pos,e.pos)<33)
+      .sort((a,b)=>distance(pos,a.pos)-distance(pos,b.pos));
+    // Sin corriente se pierde el relevo entre puestos; sólo acude la ronda local.
+    const active=patrol.slice(0,W.cutAt(pos.z)?1:2);
+    for(const e of active){
+      investigate(e,pos);e.search=13;e.signal=.65;e.signalSent=true;
+    }
+    G.flags.moonAlerts=(G.flags.moonAlerts||0)+1;
+    E.alarm=active.length?1:0;
+    return active.length;
   };
   function alert(e,pos){
     if(e.state!=='hunt'){
       if(E.list.filter(w=>w.state==='hunt').length>=2){
         investigate(e,pos);return;
       }
+      if(!E.list.some(w=>w.state==='hunt')){
+        G.flags.moonAlerts=(G.flags.moonAlerts||0)+1;
+      }
       e.signal=.87;e.signalSent=false;e.pathTime=0;e.wait=0;
       A.play('tension',{vol:.25});
     }
     e.state='hunt';e.detect=1;e.last.copy(pos);e.search=7;
   }
-  E.stun=(e,s)=>{if(e.state==='dead')return; e.blind=s;e.immune=s+4;e.detect=0;e.state='search';e.last.copy(e.pos);e.search=6;};
+  E.stun=(e,s)=>{if(e.state==='dead')return; e.signal=e.bite=0;e.blind=s;e.immune=s+4;e.detect=0;e.state='search';e.last.copy(e.pos);e.search=6;};
   E.damage=(e,n,how={})=>{
     if(e.state==='dead')return;
     const hidden=!exposed(e) && e.state!=='hunt';
-    if(how.by==='hacha' && hidden)n=150;
+    if(how.by==='hacha' && hidden)n=e.hp;
+    // Un guardián negro sobrevive al primer tiro frontal de pistola.
+    if(e.type===BLACK && !hidden && how.pistol)n=100;
     e.hp-=n;
     G.gore.burst(e.pos.clone().setY(1.3),0,1,7,1.9);
     if(e.hp>0){if(exposed(e))alert(e,P.pos);else investigate(e,e.pos);return;}
-    e.state='dead';e.detect=0;e.signal=0;
+    e.state='dead';e.detect=e.signal=e.bite=0;
     A.play('thud',{pos:e.pos,vol:.74});
     G.flags.kills=(G.flags.kills||0)+1;
     const st=G.flags.st,by=how.by||'tiro'; if(st)st.por[by]=(st.por[by]||0)+1;
+    if(by==='trampa')G.flags.moonTrapKills=(G.flags.moonTrapKills||0)+1;
     G.flags.moonKills=(G.flags.moonKills||0)+1;
     // Sólo un testigo con ángulo y línea de visión válidos conoce al atacante.
     let witness=false;
@@ -189,11 +116,12 @@ export function makeWatch(G,W) {
     const step=Math.min(d,speed*dt*Math.max(.12,Math.cos(diff)));
     const x=e.pos.x+dx*step,z=e.pos.z+dz*step;
     if(W.blocked(x,z,.24)){e.pathTime=0;return 0;}
-    e.pos.set(x,0,z); e.foot+=step;
-    if(e.foot>.69){e.foot=0;A.play('stepsoft',{pos:e.pos,vol:.73,p:.65});}
+    e.pos.set(x,W.floorY(x,z),z); e.foot+=step;
+    if(e.foot>(e.state==='hunt'?.91:.65)){e.foot=0;A.play('stepsoft',{pos:e.pos,vol:.73,p:.65});}
     return step;
   }
   function sense(e,l,dt){
+    e.watching=false;
     if(e.blind>0)return;
     const beam=P.flashOn && l<6.2 && P.spot.intensity>3 &&
       P.dir().dot(e.pos.clone().setY(1.81).sub(G.camera.position).normalize())>.963;
@@ -206,7 +134,8 @@ export function makeWatch(G,W) {
       return;
     }
     if(visible){
-      const seconds=l<2.1 ? .42 : revealed() ? .65 : (P.crouch ? 1.46 : 1.04)*(shaded()?1.33:1);
+      E.watched=e.watching=true;
+      const seconds=l<2.1 ? .49 : revealed() ? .82 : (P.crouch ? 2.12 : 1.48)*(shaded()?1.45:1);
       e.detect=Math.min(1,e.detect+dt*(1+.11*(G.flags.diff||0))/seconds);
       if(e.detect>=1) alert(e,P.pos);
       else {
@@ -232,31 +161,72 @@ export function makeWatch(G,W) {
     }
     if(e.signal>0 && e.signal<.5 && !e.signalSent){
       e.signalSent=true;
-      for(const w of E.list)if(w!==e && w.state!=='hunt' && observes(w,e.pos,1.65,19)) investigate(w,e.last);
+      // Las galerías retransmiten la última posición vista. Apagar el
+      // circuito corta el relevo, pero no los avisos entre testigos directos.
+      const relay=!W.cutAt(e.pos.z) && -e.pos.z>31 && -e.pos.z<65;
+      for(const w of E.list){
+        if(w===e || w.state==='dead'||w.state==='hunt'||w.blind>0)continue;
+        if(observes(w,e.pos,1.65,19) || (relay && !W.cutAt(w.pos.z) &&
+            (w.pos.z>-65 || !W.gateBox.on) && distance(w.pos,e.pos)<25))investigate(w,e.last);
+      }
     }
-    if(e.state==='hunt' && visible && l<1.58 && e.bite<=0){
-      e.bite=1.38;P.hurt(20+4*(G.flags.diff||0));A.play('swing',{pos:e.pos});
+    if(e.state==='hunt' && visible && l<1.28 && e.bite<=0 && e.signal<=.15){
+      e.bite=e.type.cool;
     }
+  }
+
+  function strike(e,dt,l){
+    if(!e.bite)return;
+    const {cool,wind,damage}=e.type,contact=cool-wind;
+    const previous=e.bite;
+    e.bite=Math.max(0,previous-dt);
+    // Fijar dirección al lanzar el brazo: se puede esquivar de lado o retroceder.
+    if(previous>contact+.16){
+      e.yaw+=turn(e.yaw,Math.atan2(P.pos.x-e.pos.x,P.pos.z-e.pos.z))*Math.min(1,dt*9);
+    }
+    if(previous>contact+.12 && e.bite<=contact+.12)A.play('swing',{pos:e.pos,p:e.type===BLACK?.78:1.04});
+    if(previous<=contact || e.bite>contact || l>(e.type===BLACK?1.52:1.43) || !P.alive)return;
+    const forward=Math.sin(e.yaw)*(P.pos.x-e.pos.x)+Math.cos(e.yaw)*(P.pos.z-e.pos.z);
+    if(forward<l*.72 || !W.clear(e.pos.x,1.3,e.pos.z,P.pos.x,P.eyeCur*.79,P.pos.z))return;
+    P.hurt(damage+4*(G.flags.diff||0));A.play('hit',{pos:e.pos,vol:.68});
   }
 
   E.update=(dt,t)=>{
     if(G.state!=='play'||!P.alive)return;
-    E.hunting=false;E.nearest=99;E.alarm=0;E.exposure=0;
+    E.hunting=false;E.nearest=99;E.alarm=0;E.exposure=0;E.watched=false;E.striking=false;
     for(const e of E.list){
+      const l=distance(e.pos,P.pos);
+      // Tras la niebla sigue la simulación, no el dibujo de piel y daga.
+      e.actor.g.visible=distance(e.pos,G.camera.position)<42;
       if(e.state==='dead'){e.actor.pose(e,t,dt,0);continue;}
-      for(const k of ['blind','immune','signal','bite','pathTime','wait','search'])e[k]=Math.max(0,e[k]-dt);
+      for(const k of ['blind','immune','signal','pathTime','wait','search'])e[k]=Math.max(0,e[k]-dt);
       if(!G.flags.passedBell && e===E.list[0]){
         e.look=0;e.yaw=G.moon.time<2.9?PI/2:Math.atan2(W.reflex.position.x-e.pos.x,W.reflex.position.z-e.pos.z);
         e.actor.pose(e,t,dt,0);continue;
       }
-      const l=distance(e.pos,P.pos);E.nearest=Math.min(E.nearest,l);
-      e.look=e.state==='patrol'?.32*Math.sin(t*1.35+e.cursor):e.state==='search'?.65*Math.sin(t*2.9):0;
+      E.nearest=Math.min(E.nearest,l);
+      e.look=e.watching?0:e.state==='patrol'?.32*Math.sin(t*1.35+e.cursor):e.state==='search'?.65*Math.sin(t*2.9):0;
+      // En la pausa ritual se vuelven hacia los balcones. Un ataque
+      // del jugador o una persecución en curso tiene prioridad.
+      if(W.gaze && (W.gaze.phase!=='idle'||W.gaze.grace>0) && e.state==='patrol' && !e.bite && !e.blind &&
+         e.pos.z< -26 && e.pos.z> -65 && l>2){
+        e.detect=0;e.watching=false;e.pathTime=0;
+        e.yaw+=turn(e.yaw,e.pos.x>0?PI/2:-PI/2)*Math.min(1,dt*4);
+        e.actor.pose(e,t,dt,0);
+        continue;
+      }
+      strike(e,dt,l);
       sense(e,l,dt);
       let step=0;
-      if(e.blind<=0 && e.signal<.53){
+      if(e.state==='hunt')E.hunting=true;
+      if(e.state==='search' && e.signal>0)E.alarm=1;
+      if(e.blind<=0 && e.signal<.53 && e.bite<e.type.cool-e.type.wind-.26){
         if(e.state==='hunt'){
-          E.hunting=true;
-          if(l>1.21) step=move(e,e.last,3.38,dt);
+          if(l>1.04) step=move(e,e.last,e.type.speed,dt);
+        } else if(e.watching){
+          // Mantener la mirada: continuar hacia el siguiente punto de ruta
+          // hacía girarse al vigía durante los primeros fotogramas de aviso.
+          e.pathTime=0;
         } else if(e.state==='search'){
           E.alarm=1;
           if(e.search<=0){e.state='patrol';e.pathTime=0;}
@@ -269,6 +239,7 @@ export function makeWatch(G,W) {
           }else step=move(e,p,1.14,dt);
         }
       }
+      if(e.bite>e.type.cool-e.type.wind && l<1.6)E.striking=true;
       E.exposure=Math.max(E.exposure,e.detect);
       e.actor.pose(e,t,dt,step);
       for(const tr of G.traps){

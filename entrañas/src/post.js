@@ -22,7 +22,7 @@ const FinalShader = {
         vec3 c0=texture2D(tDiffuse,uv).rgb; float red=clamp((c0.r-max(c0.g,c0.b)*3.0-0.12)*5.0,0.0,1.0);   // solo rojo puro (los ojos): la piel y los bordes no cuentan
         vec3 nv=lum*vec3(0.62,1.0,0.7);
         nv+=g*0.22; nv*=0.86+0.14*sin(uv.y*900.0+uTime*8.0);
-        col=mix(nv, vec3(1.0,0.08,0.05)*(0.6+red), red);
+        col=uSelfie>.5 ? nv : mix(nv, vec3(1.0,0.08,0.05)*(0.6+red), red);
         col*=smoothstep(0.62,0.18,r2*1.6);
       } else {
         col+=g*(0.026+uFear*0.035);
@@ -30,7 +30,7 @@ const FinalShader = {
       }
       float vig=smoothstep(0.85,0.2,r2*(1.9+uFear*1.2));
       col*=mix(1.0,vig,0.9);
-      col=mix(col, vec3(0.45,0.0,0.0), uDamage*smoothstep(0.05,0.5,r2)*0.9);
+      if (uSelfie<.5 || uNV<.5) col=mix(col, vec3(0.45,0.0,0.0), uDamage*smoothstep(0.05,0.5,r2)*0.9);
       if(uSelfie>0.5){ col*=0.967+0.033*sin(uv.y*700.0); }
       col*=1.0-uFade;
       gl_FragColor=vec4(col,1.0);

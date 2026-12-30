@@ -86,9 +86,19 @@ function night(H) {
 
 export function buildShaft(W, scene, { x, z }) {
   const y0 = W.terrainY(x, z), y1 = W.ceilY(x, z), lip = y1 + 0.45;
-  const moon = new THREE.SpotLight(0x9abff4, 34, 24, 0.56, 0.94, 1.25);
+  const moon = new THREE.SpotLight(0x9abff4, 44, 24, 0.59, 0.94, 1.25);
   moon.position.set(x - 0.25, lip, z - 0.3); moon.target.position.set(x + 0.6, y0, z + 1.1);
-  const H = { x, z, y0, y1, lip, moon }, small = collar(W, H, 1.24), large = collar(W, H, 2.28);
+  const H = { x, z, y0, y1, lip, moon }, opening = collar(W, H, 2.28);
+  H.rim = opening.rim;
+  // Solo para las trayectorias del brocal. La rejilla de la cueva no
+  // representa la roca fracturada que sustituye a estos doce cuadrados.
+  const ray = new THREE.Raycaster();
+  ray.ray.direction.set(0,1,0);
+  H.roof = (px,pz) => {
+    if (Math.max(Math.abs(px-x),Math.abs(pz-z)) >= HALF) return W.ceilY(px,pz);
+    ray.ray.origin.set(px,y0,pz);
+    return ray.intersectObject(opening.rock,false)[0]?.point.y ?? H.y1-.24;
+  };
   const exterior = night(H);
   // Haces sin pared cilíndrica: se atenúan en los bordes, en el suelo y al mirar de frente.
   const beam = canvasTex(128, 256, (ctx, w, h) => {
@@ -117,18 +127,45 @@ export function buildShaft(W, scene, { x, z }) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(dust, 3));
   const motes = new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTex(), size: 0.037,
     transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xb3d4ff }));
-  group.add(motes); scene.add(moon, moon.target, small.rock, large.rock, group, exterior);
-  H.set = big => {
-    H.big = big; H.r = big ? 2.28 : 1.24; H.rim = (big ? large : small).rim;
-    large.rock.visible = big; small.rock.visible = !big;
-    group.scale.set(H.r / 2.28, 1, H.r / 2.28);
-    moon.angle = big ? 0.59 : 0.41; moon.intensity = big ? 44 : 26;
-    if (W.pile) for (const r of W.pile.children) r.visible = big || Math.hypot(r.position.x, r.position.z) < 1.5;
-    if (H.extra) H.extra.visible = big;
+  group.add(motes); scene.add(moon, moon.target, opening.rock, group, exterior);
+  // El disparo desprende el labio de la sima. Una sola malla instanciada:
+  // los bloques grandes se encajan arriba y la grava cae hasta el suelo.
+  let rubble, blocks;
+  H.collapse = t => {
+    if (!rubble) {
+      const rand=mulberry(411), pivot=new THREE.Object3D();
+      const mesh=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),W.rockMatI,58);
+      blocks=mesh; mesh.receiveShadow=true; scene.add(mesh);
+      const pieces=Array.from({length:mesh.count},(_,i)=>{
+        const a=i*2.4, r=i===0?0:i<10?2.08:rand()*2.2;
+        const dx=r*Math.cos(a), dz=r*Math.sin(a), gravel=i>=10;
+        const scale=i===0?2.58:gravel ? .04+rand()*.16:1.04+rand()*.67;
+        return {dx,dz,scale,gravel,delay:rand()*.24,spin:rand()*6,
+          end:gravel ? W.terrainY(x+dx,z+dz)+scale*.33 : lip+rand()*.42};
+      });
+      rubble=progress=>{
+        pieces.forEach(({dx,dz,scale,gravel,delay,spin,end},i)=>{
+          const u=Math.min(1,Math.max(0,(progress-delay)/(gravel ? .75:.46)));
+          const d=gravel ? .75+.25*u:1.6-.6*u;
+          pivot.position.set(x+dx*d,end+(lip+3-end)*(1-u*u),z+dz*d);
+          pivot.rotation.set(.16*Math.sin(spin),spin+u*(gravel?4:.36),.14*Math.cos(spin));
+          pivot.scale.set(scale,scale*(gravel ? .9:.48),scale);
+          pivot.updateMatrix(); mesh.setMatrixAt(i,pivot.matrix);
+        });
+        mesh.instanceMatrix.needsUpdate=true;
+        mesh.computeBoundingSphere();
+      };
+    }
+    blocks.visible=true; rubble(t);
+    if(t>=.7) {
+      H.sealed=true; group.visible=exterior.visible=false;
+      moon.intensity=0;
+    }
   };
+  H.resetCollapse=()=>{ if(blocks) blocks.visible=false; H.sealed=false; moon.intensity=44; };
   H.update = (time, pos) => {
-    exterior.visible = group.visible = Math.hypot(pos.x - x, pos.z - z) < 18;
+    exterior.visible = group.visible = !H.sealed && Math.hypot(pos.x - x, pos.z - z) < 18;
     motes.rotation.y = time * 0.041; motes.position.y = 0.16 * Math.sin(time * 0.42);
   };
-  H.set(false); return H;
+  return H;
 }
